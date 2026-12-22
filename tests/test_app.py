@@ -170,3 +170,15 @@ def test_audit_tamper(c):
     db.execute("UPDATE audit SET who='x' WHERE id=2")
     db.commit()
     assert not main.DB.verify()['ok']
+
+
+def test_mo_hinh_vector_nap_duoc():
+    """Chạy khi có mô hình (trong ảnh Docker): bắt lỗi API thư viện đổi phiên bản."""
+    import os
+    import pytest
+    from app import text
+    d = os.environ.get('EMBED_DIR')
+    if not d or not os.path.exists(os.path.join(d, 'model.onnx')):
+        pytest.skip('không có mô hình')
+    v = text.Embed(d)(['công ty ký hợp đồng lớn', 'doanh nghiệp đạt thỏa thuận giá trị cao', 'thời tiết hôm nay có mưa'], 'query: ')
+    assert v[0] @ v[1] > v[0] @ v[2]
