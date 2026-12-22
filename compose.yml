@@ -1,0 +1,29 @@
+# GSTT Mở: bản mẫu nguồn mở, dữ liệu mô phỏng. Chỉ bind localhost.
+services:
+  gstt:
+    build: {context: ., target: run}
+    image: gstt-mo:1.0.0
+    container_name: gstt-mo
+    restart: unless-stopped
+    ports: ["127.0.0.1:8774:8000"]
+    environment:
+      COOKIE_SECURE: "1"
+      CAPACITY_PER_DAY: "10"
+      INTERNAL_LLM_URL: "${INTERNAL_LLM_URL:-}"
+      INTERNAL_LLM_MODEL: "${INTERNAL_LLM_MODEL:-}"
+    volumes: ["./data:/data"]
+    read_only: true
+    tmpfs: ["/tmp:size=256m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g
+    cpus: 4
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request,json;assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/healthz'))['ok']"]
+      start_period: 60s
+      start_interval: 3s
+      interval: 60s
+    logging: {driver: json-file, options: {max-size: "5m", max-file: "2"}}
+networks:
+  default:
+    ipam: {config: [{subnet: 10.213.77.0/28}]}   # máy chủ đã hết dải mặc định của Docker

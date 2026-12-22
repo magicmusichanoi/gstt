@@ -1,0 +1,7 @@
+data/
+__pycache__/
+.pytest_cache/
+.env
+*.pyc
+app/static/vendor/
+build.log

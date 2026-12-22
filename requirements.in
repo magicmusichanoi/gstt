@@ -1,0 +1,15 @@
+fastapi
+uvicorn
+httpx
+pandas
+scikit-learn
+networkx
+rapidfuzz
+python-multipart
+pypdfium2
+pytesseract
+pillow
+python-docx
+pyotp
+onnxruntime
+tokenizers
