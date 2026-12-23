@@ -7,7 +7,7 @@ import zipfile
 import pytest
 from concurrent.futures import ThreadPoolExecutor
 
-os.environ.update(DATA_DIR=tempfile.mkdtemp(), COOKIE_SECURE='0')
+os.environ.update(DATA_DIR=tempfile.mkdtemp(), COOKIE_SECURE='0', GIU_KIN='0')
 from fastapi.testclient import TestClient  # noqa: E402
 from app import main, text as T  # noqa: E402
 
@@ -60,6 +60,18 @@ def test_detection_quality(c):
     m = c['chuyenvien'].get('/api/benchmark').json()
     for r in m['rows']:
         assert r['recall'] >= .5 and r['precision'] >= .6, r
+
+
+def test_benchmark_co_muc_giu_kin(c):
+    assert c['chuyenvien'].get('/api/benchmark').json()['giu_kin'] == {'trang_thai': 'tat'}
+
+
+def test_canh_bao_hoc_may_co_dong_gop_tung_yeu_to(c):
+    a = next(x for x in c['chuyenvien'].get('/api/alerts').json() if x['kind'] == 'ml')
+    d = c['chuyenvien'].get('/api/alerts/' + a['id']).json()
+    g = d['giai_thich']
+    assert len(g) == 7 and [x['giam'] for x in g] == sorted((x['giam'] for x in g), reverse=True) and g[0]['giam'] > 0
+    assert any('trung vị' in w for w in d['why']) and all({'ten', 'gia_tri', 'trung_vi', 'don_vi'} <= set(x) for x in g)
 
 
 def test_replay_and_alert(c):

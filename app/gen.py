@@ -72,8 +72,15 @@ def _accounts(rng, n):
     return df
 
 
-def generate(seed=2026, n_acc=700, n_tk=20, n_day=50):
+# Biến thể khó: hành vi cài kín đáo hơn, bộ phát hiện KHÔNG được chỉnh theo các giá trị này.
+# Giữ nguyên số lần gọi rng để dữ liệu mặc định (kho=False) không đổi.
+THUONG = dict(spoof_q=(120, 220), spoof_life=(25, 90), layer_lv=5, layer_q=(50, 90), wash_gap=1.5, close_step=.005, close_q=4500, pump_up=.042, insider_q=(35, 60), insider_days=4)
+KHO = dict(spoof_q=(70, 140), spoof_life=(60, 200), layer_lv=3, layer_q=(35, 60), wash_gap=9.0, close_step=.0025, close_q=3000, pump_up=.032, insider_q=(20, 40), insider_days=3)
+
+
+def generate(seed=2026, n_acc=700, n_tk=20, n_day=50, kho=False):
     rng = np.random.default_rng(seed)
+    K = KHO if kho else THUONG
     acc = _accounts(rng, n_acc)
     tks = [f'MP{chr(65 + i)}' for i in range(n_tk)]
     days = [d.strftime('%Y-%m-%d') for d in pd.bdate_range(end='2026-12-18', periods=n_day)]
@@ -108,7 +115,7 @@ def generate(seed=2026, n_acc=700, n_tk=20, n_day=50):
         start = int(rng.integers(3, n_day - 14))
         if g < 4:      # bơm – xả
             for k in range(11):
-                drift[(tk, start + k)] = 0.042 if k < 7 else -0.045
+                drift[(tk, start + k)] = K['pump_up'] if k < 7 else -0.045
                 put(tk, start + k, ('group', ms, 'B' if k < 7 else 'S', 3.0))
             lab('bom_xa', tk, range(start, start + 11), ms, gid=f'G{g:02d}')
         else:
@@ -137,9 +144,9 @@ def generate(seed=2026, n_acc=700, n_tk=20, n_day=50):
         disc.append(dict(ticker=tk, day=d, title=f'{tk} công bố ký hợp đồng lớn, dự kiến tăng mạnh doanh thu', material=True))
         drift[(tk, d + 1)] = 0.06
         drift[(tk, d + 2)] = 0.04
-        for b in range(1, 5):
+        for b in range(1, K['insider_days'] + 1):
             put(tk, d - b, ('insider', a))
-        lab('truoc_tin', tk, range(d - 4, d), a)
+        lab('truoc_tin', tk, range(d - K['insider_days'], d), a)
 
     # --- Dòng lệnh ---
     orders, trades, daily = [], [], []
@@ -185,28 +192,30 @@ def generate(seed=2026, n_acc=700, n_tk=20, n_day=50):
                                 sg = 1 if job[2] == 'B' else -1
                                 add(t, m, job[2], fair(t) * (1 + sg * .005), rng.lognormal(6.6, .4) * job[3])
                 elif kind == 'wash':
-                    for w in rng.uniform(OPEN + 600, CLOSE - 900, 10):
+                    for k2, w in enumerate(rng.uniform(OPEN + 600, CLOSE - 900, 10)):
                         x, y = (a if rng.random() < .5 else a[::-1])
                         q, p = rng.integers(10, 30) * 100, fair(w)
                         add(w, x, 'S', p, q, 30)
-                        add(w + 1.5, y, 'B', p, q, 30)
+                        add(w + (K['wash_gap'] if k2 % 2 else 1.5), y, 'B', p, q, 30)
                 elif kind in ('spoof', 'layer'):
                     for w in rng.uniform(OPEN + 600, CLOSE - 900, 5):
                         f = fair(w)
                         if kind == 'spoof':
-                            add(w, a[0], 'B', f * .994, rng.integers(120, 220) * 100, rng.uniform(25, 90))
+                            add(w, a[0], 'B', f * .994, rng.integers(*K['spoof_q']) * 100, rng.uniform(*K['spoof_life']))
                         else:
                             life = rng.uniform(50, 110)
                             for lv in range(5):
-                                add(w + lv, a[0], 'B', f * (.9945 - lv * .0025), rng.integers(50, 90) * 100, life)
+                                q = rng.integers(*K['layer_q']) * 100
+                                if lv < K['layer_lv']:
+                                    add(w + lv, a[0], 'B', f * (.9945 - lv * .0025), q, life)
                         add(w + 12, a[0], 'S', f * .9965, 800)
                 elif kind == 'close':
                     for k2, w in enumerate(np.linspace(CLOSE - 540, CLOSE - 20, 9)):
-                        add(w, a[0], 'B', fair(w) * (1.008 + .005 * k2), 4500)
+                        add(w, a[0], 'B', fair(w) * (1.008 + K['close_step'] * k2), K['close_q'])
                 elif kind == 'insider':
                     for m in a:
                         for w in rng.uniform(OPEN, CLOSE - 60, 3):
-                            add(w, m, 'B', fair(w) * 1.005, rng.integers(35, 60) * 100)
+                            add(w, m, 'B', fair(w) * 1.005, rng.integers(*K['insider_q']) * 100)
             tr = match(day)
             for x in tr:
                 x.update(day=days[d], ticker=tk)

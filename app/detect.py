@@ -216,16 +216,40 @@ def features(ds):
 def ml(ds, p):
     F = features(ds)
     F = F[F.n >= np.log1p(3)]
-    s = -IsolationForest(n_estimators=200, random_state=0, n_jobs=2).fit(F.values).score_samples(F.values)
+    f = IsolationForest(n_estimators=200, random_state=0, n_jobs=2).fit(F.values)
+    s = -f.score_samples(F.values)
     k = max(1, int(len(F) * p['ml.top'] * 5))
-    z = (F - F.median()) / (F.quantile(.9) - F.quantile(.1) + .05)
+    top_i = np.argsort(-s)[:k]
+    gt = giai_thich(f, F, top_i, s)
     out, O = [], ds['orders'].groupby(['acc', 'day'])
-    for i in np.argsort(-s)[:k]:
+    for i, g in zip(top_i, gt):
         a, d = F.index[i]
         o = O.get_group((a, d))
         tk = o.groupby('ticker').qty.sum().idxmax()
-        top = z.iloc[i].abs().sort_values(ascending=False).index[:3]
-        out.append(_al('ml', tk, d, d, [a], 25 + 60 * (s[i] - .4), [f'Điểm bất thường {s[i]:.2f}; yếu tố nổi bật: ' + ', '.join(f'{FEATS[f]} ({z.iloc[i][f]:+.1f})' for f in top)], o.oid))
+        chinh = [x for x in g if x['giam'] > .005][:3] or g[:1]
+        al = _al('ml', tk, d, d, [a], 25 + 60 * (s[i] - .4), [f'Điểm bất thường {s[i]:.2f} (không phải xác suất)'.replace('.', ','), 'Yếu tố làm điểm tăng nhiều nhất: ' + '; '.join(f'{x["ten"]} – đưa về mức trung vị thì điểm giảm {x["giam"]:.2f}'.replace('.', ',') for x in chinh)], o.oid)
+        al['giai_thich'] = g
+        out.append(al)
+    return out
+
+
+RAW = {'n': lambda v: np.expm1(v), 'maxq': lambda v: np.expm1(v), 'val': lambda v: np.expm1(v) / 1000, 'fast': lambda v: np.expm1(v)}
+DON_VI = {'n': 'lệnh', 'cancel': '%', 'maxq': 'lần', 'val': 'triệu đồng', 'one': '%', 'late': '%', 'fast': 'lệnh'}
+
+
+def giai_thich(f, F, rows, s):
+    """Đóng góp từng yếu tố: thay riêng yếu tố đó bằng trung vị của mọi tài khoản–phiên rồi chấm lại.
+    Điểm giảm càng nhiều thì yếu tố đó càng góp phần làm tài khoản–phiên này khác thường."""
+    med, cols = F.median(), list(F.columns)
+    X = np.repeat(F.values[rows], len(cols), axis=0)
+    for j in range(len(cols)):
+        X[j::len(cols), j] = med.iloc[j]
+    s2 = -f.score_samples(X).reshape(len(rows), len(cols))
+    out = []
+    for r, i in enumerate(rows):
+        v = [dict(yeu_to=c, ten=FEATS[c], gia_tri=round(float(RAW.get(c, lambda x: x)(F.values[i, j])), 3), trung_vi=round(float(RAW.get(c, lambda x: x)(med.iloc[j])), 3),
+                  don_vi=DON_VI[c], giam=round(float(s[i] - s2[r, j]), 3)) for j, c in enumerate(cols)]
+        out.append(sorted(v, key=lambda x: -x['giam']))
     return out
 
 

@@ -4,6 +4,8 @@ import html
 import io
 import json
 import os
+import subprocess
+import sys
 import threading
 import time
 import zipfile
@@ -17,7 +19,7 @@ from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Request, 
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from rapidfuzz import fuzz
-from . import detect as D, gen, mo as M, text as T
+from . import danhgia as G, detect as D, gen, mo as M, text as T
 from .store import ROLES, Store, hash_pw
 
 VERSION = '1.1.0'
@@ -51,6 +53,21 @@ def refresh():
     with RUN:
         al, cl, of = analyse(current_params())
         X.update(alerts={a['id']: a for a in al}, clusters=cl, of=of, graph=build_graph(X['ds'], cl), ran=time.time())
+    giu_kin_bat_dau()
+
+
+def giu_kin_bat_dau():
+    """Đánh giá giữ kín chạy ở tiến trình con; kết quả lưu theo khóa tham số nên khởi động lại không phải tính lại."""
+    if os.environ.get('GIU_KIN', '1') == '0':
+        return
+    p = current_params()
+    if os.path.exists(os.path.join(DB.dir, f'giu_kin_{G.khoa(p)}.json')):
+        return
+    old = X.get('gk_proc')
+    if old and old.poll() is None:
+        old.kill()
+        old.wait()
+    X['gk_proc'] = subprocess.Popen([sys.executable, '-m', 'app.danhgia', json.dumps(p), DB.dir], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def build_graph(ds, cl):
@@ -349,7 +366,23 @@ def benchmark(u=ANY):
     m = measure(list(X['alerts'].values()), X['clusters'])
     m['rows'].append(T.eval_filings(X['ds']))
     m['note'] = 'Đo trên dữ liệu mô phỏng do chính bản mẫu này sinh ra; bộ sinh và bộ phát hiện cùng một người viết. Chỉ có giá trị kiểm chứng chức năng, không dự báo được hiệu quả trên thị trường thật. Cảnh báo học máy không có nhãn riêng nên không đo ở đây.'
+    m['giu_kin'] = giu_kin()
     return m
+
+
+def giu_kin():
+    p = current_params()
+    f = os.path.join(DB.dir, f'giu_kin_{G.khoa(p)}.json')
+    if os.path.exists(f):
+        return dict(trang_thai='xong', **json.load(open(f)))
+    pr = X.get('gk_proc')
+    if pr and pr.poll() is None:
+        try:
+            xong, tong = map(int, open(f[:-5] + '.tien_do').read().split())
+        except (OSError, ValueError):
+            xong, tong = 0, sum(len(v) for v in G.HAT.values())
+        return dict(trang_thai='dang_chay', xong=xong, tong=tong)
+    return dict(trang_thai='loi' if pr else 'tat')
 
 
 # ---------- Tin đồn, công bố thông tin ----------
