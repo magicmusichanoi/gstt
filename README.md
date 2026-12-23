@@ -4,6 +4,7 @@ Bản mẫu giám sát thị trường chứng khoán dựng trên phần mềm 
 
 - **Mô tả chức năng, phạm vi, đối tượng sử dụng (có ảnh minh họa): [docs/MO-TA.md](docs/MO-TA.md)**
 - Chạy: `docker compose up -d --build` (cổng `127.0.0.1:8774`). Mật khẩu ban đầu nằm ở `data/mat_khau_ban_dau.txt`; đổi mật khẩu rồi xóa tệp này.
+- Tài khoản trình diễn (tùy chọn): đặt `TRINH_DIEN_MAT_KHAU` thì có tài khoản `trinhdien` vai trò "Trình diễn (chỉ xem)"; tên và mật khẩu hiện công khai ở trang đăng nhập. Xem được mọi màn như chuyên viên (trừ nhật ký kiểm toán, người dùng), chạy được trợ lý điều tra, bóc tách; không ghi được gì, không xem được dữ liệu định danh, không đổi mật khẩu hay bật hai lớp, không bị khóa khi người khác nhập sai. Bỏ biến này thì tài khoản bị tắt.
 - Kiểm thử: `docker build --target test -t gstt-mo:test . && docker run --rm gstt-mo:test`
 - Mô hình ngôn ngữ nội bộ (tùy chọn): đặt `INTERNAL_LLM_URL`, `INTERNAL_LLM_MODEL` (API tương thích OpenAI). Không đặt thì dùng trích đoạn. Ứng dụng chính nằm trong mạng Docker nội bộ, không có đường ra Internet; chỉ bộ nạp riêng được ra ngoài.
 - `app/gen.py` sinh dữ liệu và khớp lệnh; `app/detect.py` phát hiện; `app/text.py` tin đồn, công bố, tìm kiếm; `app/store.py` phân quyền, nhật ký; `app/main.py` API; `app/static/` giao diện.

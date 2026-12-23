@@ -10,7 +10,7 @@ GSTT Mở **không phải hệ thống chính thức** của bất kỳ cơ quan
 
 ## 2. Đối tượng sử dụng
 
-Phần mềm thiết kế cho bốn vai trò. Quyền được kiểm tra ở máy chủ (API), không chỉ ẩn trên giao diện.
+Phần mềm thiết kế cho bốn vai trò nghiệp vụ, cộng một vai trò trình diễn tùy chọn. Quyền được kiểm tra ở máy chủ (API), không chỉ ẩn trên giao diện.
 
 | Vai trò | Công việc chính | Quyền đáng chú ý |
 |---|---|---|
@@ -18,8 +18,9 @@ Phần mềm thiết kế cho bốn vai trò. Quyền được kiểm tra ở m�
 | **Trưởng phòng (TP)** | Như chuyên viên, cộng thêm duyệt | Duyệt thay đổi ngưỡng (người duyệt phải khác người đề xuất); duyệt đóng vụ việc theo nguyên tắc hai người |
 | **Kiểm toán (KT)** | Kiểm tra việc sử dụng hệ thống | Xem nhật ký kiểm toán; không có thao tác nghiệp vụ |
 | **Quản trị hệ thống (QT)** | Quản lý người dùng, yêu cầu nạp lại dữ liệu công khai | Không có quyền nghiệp vụ và không xem được dữ liệu định danh |
+| **Trình diễn – chỉ xem (TD)** | Tài khoản dùng chung để xem thử; tên và mật khẩu hiện ở trang đăng nhập khi bật | Xem mọi màn như chuyên viên (trừ nhật ký kiểm toán, người dùng), chạy được trợ lý điều tra và bóc tách; không ghi được gì, không xem dữ liệu định danh, không đổi mật khẩu |
 
-Đăng nhập bằng mật khẩu và mã xác thực hai lớp (TOTP); tài khoản bị khóa tạm sau nhiều lần sai.
+Đăng nhập bằng mật khẩu và mã xác thực hai lớp theo chuẩn TOTP (RFC 6238), dùng được với Google Authenticator, Microsoft Authenticator, Authy…; mã QR và mã 6 số được tạo, kiểm tra ngay trên máy chủ, không qua dịch vụ bên ngoài. Tài khoản bị khóa tạm sau nhiều lần sai (trừ tài khoản trình diễn).
 
 ## 3. Chức năng
 

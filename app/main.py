@@ -15,6 +15,7 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 import pyotp
+import segno
 from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -106,6 +107,7 @@ def corpus():
 async def life(app):
     global DB, MO
     DB = Store(os.environ.get('DATA_DIR', './data'))
+    trinh_dien()
     X['ds'] = gen.generate(int(os.environ.get('SEED', '2026')))
     X['pairs'] = D.pair_scores(X['ds'])
     X['index'] = T.Index(os.environ.get('EMBED_DIR'))
@@ -148,12 +150,33 @@ def need(*roles):
 
 
 ANY, CV, TP, NV = need(), need('CV'), need('TP'), need('CV', 'TP')
+XEM = need('CV', 'TP', 'TD')     # chỉ đọc hoặc chỉ tính, không ghi gì: mở cho vai trò trình diễn
+KHONG_TD = need('CV', 'TP', 'KT', 'QT')
 
 
 # ---------- Phiên ----------
 @app.get('/healthz')
 def healthz():
     return {'ok': 'alerts' in X}
+
+
+def trinh_dien():
+    """Tài khoản trình diễn chỉ xem: bật khi đặt TRINH_DIEN_MAT_KHAU (mật khẩu này hiện công khai ở trang đăng nhập)."""
+    pw = os.environ.get('TRINH_DIEN_MAT_KHAU', '')
+    co = DB.q("SELECT pw FROM users WHERE name='trinhdien'")
+    if not pw:
+        DB.x("UPDATE users SET active=0 WHERE name='trinhdien'")
+        DB.x("DELETE FROM sessions WHERE name='trinhdien'")
+    elif not co or hash_pw(pw, bytes.fromhex(co[0]['pw'].split(':')[0])) != co[0]['pw']:
+        DB.x("INSERT INTO users(name,role,pw) VALUES('trinhdien','TD',?) ON CONFLICT(name) DO UPDATE SET role='TD', pw=excluded.pw, totp=NULL, fails=0, locked=0, active=1", hash_pw(pw))
+    else:
+        DB.x("UPDATE users SET role='TD', totp=NULL, active=1 WHERE name='trinhdien'")
+
+
+@app.get('/api/trinh-dien')
+def trinh_dien_api():
+    pw = os.environ.get('TRINH_DIEN_MAT_KHAU', '')
+    return dict(ten='trinhdien', mat_khau=pw) if pw else {}
 
 
 @app.post('/api/login')
@@ -184,7 +207,7 @@ def me(u=ANY):
 
 
 @app.post('/api/me/password')
-def password(b: dict = Body(), u=ANY):
+def password(b: dict = Body(), u=KHONG_TD):
     new = str(b.get('new', ''))
     r = DB.q('SELECT pw FROM users WHERE name=?', u['name'])[0]['pw']
     if hash_pw(str(b.get('old', '')), bytes.fromhex(r.split(':')[0])) != r:
@@ -198,12 +221,13 @@ def password(b: dict = Body(), u=ANY):
 
 
 @app.post('/api/me/mfa')
-def mfa(b: dict = Body(), u=ANY):
+def mfa(b: dict = Body(), u=KHONG_TD):
     if u['mfa']:
         raise HTTPException(400, 'Đã bật xác thực hai lớp')
     if not b.get('secret'):
         s = pyotp.random_base32()
-        return dict(secret=s, uri=pyotp.TOTP(s).provisioning_uri(u['name'], 'GSTT Mo'))
+        uri = pyotp.TOTP(s).provisioning_uri(name=u['name'], issuer_name='GSTT Mo')
+        return dict(secret=s, uri=uri, qr=segno.make(uri, error='m').svg_data_uri(scale=5, border=2))      # mã QR tạo tại máy chủ
     if not pyotp.TOTP(str(b['secret'])).verify(str(b.get('code', '')), valid_window=1):
         raise HTTPException(400, 'Mã không đúng')
     DB.x('UPDATE users SET totp=? WHERE name=?', str(b['secret']), u['name'])
@@ -400,7 +424,7 @@ def filings(u=ANY):
 
 
 @app.get('/api/filings/{i}/letter')
-def letter(i: str, u=NV):
+def letter(i: str, u=XEM):
     import docx
     f = next((x for x in X['ds']['filings'] if x['id'] == i), None)
     if not f or not f['issues']:
@@ -443,7 +467,7 @@ def parse(name, data):
 
 
 @app.post('/api/extract')
-async def extract(file: UploadFile = File(), u=NV):
+async def extract(file: UploadFile = File(), u=XEM):
     from starlette.concurrency import run_in_threadpool
     data = await upload(file)
     pages, how = await run_in_threadpool(parse, file.filename or '', data)
@@ -456,7 +480,7 @@ async def extract(file: UploadFile = File(), u=NV):
 
 
 @app.post('/api/quality')
-async def quality(file: UploadFile = File(), u=NV):
+async def quality(file: UploadFile = File(), u=XEM):
     data = await upload(file)
     try:
         df = pd.read_csv(io.BytesIO(data), nrows=500_000)
@@ -522,7 +546,7 @@ def g_path(a: str, b: str, u=ANY):
 
 
 @app.get('/api/accounts')
-def accounts(q: str = '', u=NV):
+def accounts(q: str = '', u=XEM):
     A = X['ds']['accounts']
     qf = T.fold(q)
     s = [(100 if q.upper() == r.acc else fuzz.WRatio(qf, T.fold(r.holder)), r) for r in A.itertuples()] if qf else [(0, r) for r in A.head(20).itertuples()]
@@ -542,7 +566,7 @@ def reveal(a: str, b: dict = Body(), u=NV):
 
 
 @app.post('/api/match')
-def match(b: dict = Body(), u=NV):
+def match(b: dict = Body(), u=XEM):
     x, y = b.get('a') or {}, b.get('b') or {}
     g = lambda d, k: str(d.get(k, ''))[:200]
     parts = dict(ten=fuzz.token_sort_ratio(T.fold(g(x, 'name')), T.fold(g(y, 'name'))) / 100, giay_to=float(bool(g(x, 'id'))) * (g(x, 'id') == g(y, 'id')), dia_chi=fuzz.token_set_ratio(T.fold(g(x, 'address')), T.fold(g(y, 'address'))) / 100 if g(x, 'address') and g(y, 'address') else None)
@@ -771,7 +795,7 @@ def gateway(b: dict = Body(), u=ANY):
 
 # ---------- Trợ lý điều tra ----------
 @app.post('/api/investigate/{i}')
-def investigate(i: str, u=NV):
+def investigate(i: str, u=XEM):
     a, ds = get_alert(i), X['ds']
     days, tk = ds['days'], a['ticker']
     i0, i1 = days.index(a['day_from']), days.index(a['day_to'])
@@ -935,7 +959,7 @@ def user_save(b: dict = Body(), u=need('QT')):
     import re
     import secrets
     n, role = str(b.get('name', '')), b.get('role')
-    if not re.fullmatch(r'[a-z0-9._-]{3,40}', n) or role not in ROLES:
+    if not re.fullmatch(r'[a-z0-9._-]{3,40}', n) or role not in ROLES or role == 'TD' or n == 'trinhdien':      # tài khoản trình diễn chỉ bật/tắt qua cấu hình
         raise HTTPException(400, 'Tên chỉ gồm chữ thường, số, . _ -; vai trò phải hợp lệ')
     old = DB.q('SELECT * FROM users WHERE name=?', n)
     if n == u['name']:

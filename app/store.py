@@ -9,7 +9,7 @@ import threading
 import time
 import pyotp
 
-ROLES = {'CV': 'Chuyên viên giám sát', 'TP': 'Trưởng phòng', 'KT': 'Kiểm toán', 'QT': 'Quản trị hệ thống'}
+ROLES = {'CV': 'Chuyên viên giám sát', 'TP': 'Trưởng phòng', 'KT': 'Kiểm toán', 'QT': 'Quản trị hệ thống', 'TD': 'Trình diễn (chỉ xem)'}
 SQL = """
 CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY, role TEXT, pw TEXT, totp TEXT, fails INT DEFAULT 0, locked REAL DEFAULT 0, active INT DEFAULT 1);
 CREATE TABLE IF NOT EXISTS sessions(h TEXT PRIMARY KEY, name TEXT, created REAL, seen REAL);
@@ -100,14 +100,14 @@ class Store:
         u = (self.q('SELECT * FROM users WHERE name=? AND active=1', name) or [None])[0]
         ref = u['pw'] if u else hash_pw('x', b'0' * 16)
         good = hmac.compare_digest(hash_pw(pw, bytes.fromhex(ref.split(':')[0])), ref) and bool(u)
-        if u and u['locked'] > time.time():
+        if u and u['role'] != 'TD' and u['locked'] > time.time():
             return None, 'Tài khoản đang tạm khóa 15 phút do nhập sai nhiều lần'
         if good and u['totp'] and not pyotp.TOTP(u['totp']).verify(code, valid_window=1):
             good = False
             if not code:
                 return None, 'Cần mã xác thực hai lớp'
         if not good:
-            if u:
+            if u and u['role'] != 'TD':      # mật khẩu trình diễn công khai: không khóa, để không ai khóa được người xem khác
                 n = u['fails'] + 1
                 self.x('UPDATE users SET fails=?, locked=? WHERE name=?', 0 if n >= 5 else n, time.time() + 900 if n >= 5 else 0, name)
             return None, 'Sai tên đăng nhập, mật khẩu hoặc mã xác thực'

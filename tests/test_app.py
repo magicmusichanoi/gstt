@@ -7,7 +7,7 @@ import zipfile
 import pytest
 from concurrent.futures import ThreadPoolExecutor
 
-os.environ.update(DATA_DIR=tempfile.mkdtemp(), COOKIE_SECURE='0', GIU_KIN='0')
+os.environ.update(DATA_DIR=tempfile.mkdtemp(), COOKIE_SECURE='0', GIU_KIN='0', TRINH_DIEN_MAT_KHAU='xem-thu-gstt-2026')
 from fastapi.testclient import TestClient  # noqa: E402
 from app import main, text as T  # noqa: E402
 
@@ -29,7 +29,7 @@ def c():
 def test_all_api_need_login(c):
     for r in main.app.routes:
         p = getattr(r, 'path', '')
-        if p.startswith('/api/') and p != '/api/login':
+        if p.startswith('/api/') and p not in ('/api/login', '/api/trinh-dien'):
             for m in r.methods - {'HEAD'}:
                 assert c['anon'].request(m, re.sub(r'\{[^}]+\}', '1', p), headers=H).status_code == 401, p
 
@@ -207,3 +207,36 @@ def test_do_du_lieu_ca_nhan_khong_bat_nham_so_tien():
 def test_bao_loi_cong_bo_viet_so_kieu_viet_nam():
     from app import text as T
     assert T.so(1250000) == '1.250.000' and T.so(20000, True) == '+20.000' and T.so(-5, True) == '-5'
+
+
+def test_tai_khoan_trinh_dien_chi_xem(c):
+    a = c['anon'].get('/api/trinh-dien', headers=H).json()
+    assert a == {'ten': 'trinhdien', 'mat_khau': 'xem-thu-gstt-2026'}
+    k = TestClient(main.app, headers=H)
+    assert k.post('/api/login', json=dict(name='trinhdien', password=a['mat_khau'])).status_code == 200
+    me = k.get('/api/me').json()
+    assert me['role'] == 'TD'
+    al = k.get('/api/alerts').json()
+    assert al and k.post('/api/investigate/' + al[0]['id'], json={}).status_code == 200
+    # mọi thao tác ghi, xem định danh, đổi tài khoản đều bị từ chối
+    acc = k.get('/api/accounts').json()[0]['acc']
+    for m, u, b in [('post', f"/api/alerts/{al[0]['id']}/feedback", {'good': True}), ('post', '/api/cases', {'title': 'x'}),
+                    ('post', f'/api/accounts/{acc}/reveal', {'reason': 'trình diễn thử xem'}), ('post', '/api/calib/try', {'params': {}}),
+                    ('post', '/api/me/password', {'old': a['mat_khau'], 'new': 'mat-khau-moi-dai-du'}), ('post', '/api/me/mfa', {}),
+                    ('get', '/api/audit', None), ('get', '/api/users', None)]:
+        r = k.request(m.upper(), u, json=b)
+        assert r.status_code == 403, (u, r.status_code)
+    # nhập sai nhiều lần không khóa được tài khoản trình diễn
+    for _ in range(6):
+        assert TestClient(main.app, headers=H).post('/api/login', json=dict(name='trinhdien', password='sai')).status_code == 401
+    assert TestClient(main.app, headers=H).post('/api/login', json=dict(name='trinhdien', password=a['mat_khau'])).status_code == 200
+    # quản trị không tạo hay sửa được tài khoản trình diễn
+    assert c['quantri'].post('/api/users', json={'name': 'trinhdien', 'role': 'CV', 'password': 'x' * 14}).status_code == 400
+
+
+def test_bat_hai_lop_co_ma_qr(c):
+    k = TestClient(main.app, headers=H)
+    main.DB.x("INSERT OR IGNORE INTO users(name,role,pw) VALUES('qr.thu','CV',?)", main.hash_pw('mat-khau-qr-thu'))
+    assert k.post('/api/login', json=dict(name='qr.thu', password='mat-khau-qr-thu')).status_code == 200
+    r = k.post('/api/me/mfa', json={}).json()
+    assert r['qr'].startswith('data:image/svg+xml') and r['uri'].startswith('otpauth://totp/')

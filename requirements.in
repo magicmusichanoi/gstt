@@ -11,5 +11,6 @@ pytesseract
 pillow
 python-docx
 pyotp
+segno
 onnxruntime<1.24
 tokenizers<1

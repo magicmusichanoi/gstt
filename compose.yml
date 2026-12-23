@@ -23,6 +23,7 @@ services:
       MO_BIEN_DONG: "${MO_BIEN_DONG:-0}"
       NAP_LICH: "${NAP_LICH:-}"                     # chỉ để báo khi nguồn theo lịch quá hạn
       NAP_LICH_NGUON: "${NAP_LICH_NGUON:-}"
+      TRINH_DIEN_MAT_KHAU: "${TRINH_DIEN_MAT_KHAU:-}"   # đặt thì bật tài khoản trình diễn chỉ xem; mật khẩu hiện công khai ở trang đăng nhập
     volumes: ["./data:/data", "./mo:/mo:ro", "./yeucau:/yeucau"]
     tmpfs: ["/tmp:size=256m"]
     mem_limit: 3g

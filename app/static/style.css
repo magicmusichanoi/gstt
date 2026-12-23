@@ -56,3 +56,4 @@ main{padding:14px 20px 48px}main>h1{font-size:20px;font-weight:600;margin:0;colo
   .top{flex-wrap:wrap;padding:0 12px 6px 0;row-gap:6px}.top .tape{flex-basis:100%;max-width:none}.top>a{margin-left:12px;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi>a,.kpi>div{padding:10px}.kpi .ic{width:22px;height:22px}.kpi b{font-size:19px}}
 .gbw{display:inline-block;width:90px;height:8px;background:var(--row);vertical-align:middle}.gb{display:block;height:100%;background:var(--r3)}
 .gt .tw{max-height:none}.gt td:first-child{min-width:130px}@media(max-width:600px){.gt th:last-child,.gt td:last-child{display:none}.gt td:first-child{min-width:110px}}
+.qr { display: block; margin: 8px 0; background: #fff; border-radius: 4px }
