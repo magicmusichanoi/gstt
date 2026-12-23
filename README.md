@@ -39,5 +39,8 @@ Bản mẫu giám sát thị trường chứng khoán dựng trên phần mềm 
 - Khóa HMAC và tệp neo nằm cùng máy chủ; triển khai thật phải đặt ở hệ thống riêng.
 - Mã được viết với sự hỗ trợ của tác nhân AI (Claude), chưa có người rà soát độc lập.
 
+## Giấy phép
+Mã nguồn của GSTT Mở phát hành theo giấy phép MIT (tệp `LICENSE`). Các thành phần bên dưới giữ giấy phép riêng của chúng.
+
 ## Thành phần nguồn mở
 FastAPI, pandas, scikit-learn, NetworkX, RapidFuzz, Tesseract, pypdfium2, ONNX Runtime, multilingual-e5-small (MIT), Apache ECharts (Apache-2.0), IBM Plex (OFL-1.1). Phiên bản và mã băm: `requirements.txt`, `scripts/vendor.py`.
