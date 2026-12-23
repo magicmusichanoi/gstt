@@ -596,7 +596,13 @@ def mo_nguon(u=ANY):
 def mo_ds(loai: str, q: str = '', u=ANY):
     mo_tai()
     k = T.fold(q)
-    r = [MO.hien(x) for x in MO.r.values() if x['loai'] == loai]
+    # "Vừa thêm": thêm vào kho trong lượt nạp thành công gần nhất của nguồn đó
+    moc = {}
+    for x in MO.runs:       # mới nhất trước
+        if x['trang_thai'] == 'xong':
+            moc.setdefault(x['nguon'], x['bat_dau'])
+    vua = lambda x: bool(x.get('them_luc') and x['nguon'] in moc and x['them_luc'] >= moc[x['nguon']])
+    r = [dict(MO.hien(x), vua_them=vua(x)) for x in MO.r.values() if x['loai'] == loai]
     return sorted([x for x in r if k in T.fold(f'{x["tieu_de"]} {x["ma"]} {x.get("so_hieu", "")}')], key=lambda x: (x['ngay'], x.get('gio', '')), reverse=True)[:300]
 
 

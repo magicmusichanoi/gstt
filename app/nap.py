@@ -13,6 +13,7 @@ import time
 SQL = """
 CREATE TABLE IF NOT EXISTS ban_ghi(id TEXT PRIMARY KEY, nguon TEXT, loai TEXT, tieu_de TEXT, noi_dung TEXT, ma TEXT, ngay TEXT, url TEXT, ca_nhan INT, meta TEXT, sha TEXT, lay_luc TEXT);
 CREATE TABLE IF NOT EXISTS gia(ma TEXT, ngay TEXT, mo REAL, cao REAL, thap REAL, dong REAL, kl INT, gt REAL, url TEXT, sha TEXT, lay_luc TEXT, PRIMARY KEY(ma,ngay));
+CREATE TABLE IF NOT EXISTS them(nguon TEXT, id TEXT, luc TEXT, PRIMARY KEY(nguon,id));
 CREATE TABLE IF NOT EXISTS da_xem(nguon TEXT, url TEXT, luc TEXT, PRIMARY KEY(nguon,url));
 CREATE TABLE IF NOT EXISTS lan_nap(id INTEGER PRIMARY KEY, nguon TEXT, bat_dau TEXT, giay REAL, trang_thai TEXT, moi INT, doi INT, nhu_cu INT, goi INT, byte INT, loi TEXT);
 """
@@ -60,6 +61,7 @@ def nap(d, nguon=None, gioi_han=10, ma=(), transport=None):
             return None
         db = sqlite3.connect(os.path.join(d, 'lam_viec.sqlite'), isolation_level=None)
         db.executescript(SQL)
+        db.execute('INSERT OR IGNORE INTO them SELECT nguon, id, lay_luc FROM ban_ghi')     # bản ghi có từ trước khi có bảng này
         kq = []
         for n in nguon or NGUON:
             m, t0, luc = NGUON[n], time.time(), now()
@@ -72,8 +74,11 @@ def nap(d, nguon=None, gioi_han=10, ma=(), transport=None):
             db.execute('BEGIN')
             try:
                 for r in m.lay(k, gioi_han, ma=ma, da_co=da_co, da_xem=da_xem):
-                    c[ghi(db, n, r)] += 1
+                    kq_ghi = ghi(db, n, r)
+                    c[kq_ghi] += 1
                     xem(r['url'])
+                    if kq_ghi == 'moi' and 'id' in r:
+                        db.execute('INSERT OR IGNORE INTO them VALUES(?,?,?)', (n, r['id'], now()))
                 for u, _ in k.bo_qua:
                     xem(u)
                 db.execute('COMMIT')

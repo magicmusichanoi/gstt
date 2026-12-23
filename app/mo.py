@@ -36,6 +36,12 @@ class Mo:
                 for x in db.execute('SELECT * FROM gia ORDER BY ma,ngay'):
                     g.setdefault(x['ma'], []).append(dict(x))
                 runs = [dict(x) for x in db.execute('SELECT * FROM lan_nap ORDER BY id DESC LIMIT 200')]
+                try:        # bảng có từ 23/12/2026; tệp cũ hơn thì để trống
+                    for x in db.execute('SELECT id, luc FROM them'):
+                        if x['id'] in r:
+                            r[x['id']]['them_luc'] = x['luc']
+                except sqlite3.Error:
+                    pass
                 db.close()
             except (sqlite3.Error, ValueError):
                 self.mt = mt
@@ -49,7 +55,7 @@ class Mo:
 
     def hien(self, x, day_du=False):
         """Bản ghi để hiển thị. Tên cá nhân luôn được che."""
-        o = dict(id=x['id'], loai=x['loai'], nguon=NHAN.get(x['nguon'], x['nguon']), tieu_de=che(x, x['tieu_de']), ma=x['ma'], ngay=x['ngay'], ca_nhan=bool(x['ca_nhan']), url=None if x['ca_nhan'] else x['url'], lay_luc=x['lay_luc'], sha=x['sha'], **x['meta'])
+        o = dict(id=x['id'], loai=x['loai'], nguon=NHAN.get(x['nguon'], x['nguon']), tieu_de=che(x, x['tieu_de']), ma=x['ma'], ngay=x['ngay'], ca_nhan=bool(x['ca_nhan']), url=None if x['ca_nhan'] else x['url'], lay_luc=x['lay_luc'], them_luc=x.get('them_luc', ''), sha=x['sha'], **x['meta'])
         return dict(o, noi_dung=che(x, x['noi_dung'])) if day_du else o
 
 

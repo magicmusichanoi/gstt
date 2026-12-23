@@ -1,6 +1,8 @@
 """Văn bản pháp luật: Cơ sở dữ liệu quốc gia về pháp luật (vbpl.vn). Lấy địa chỉ từ sitemap, tránh /api/ và /Pages/."""
 import json
+import os
 import re
+import time
 from .chung import chu
 from .http import Dung, LoiTrang
 
@@ -41,24 +43,37 @@ def ban_ghi(s, url):
                           ngay_nguon_ghi=f('effTo') if mot_phan else '', tinh_trang=tt['name'], nguon_cap_nhat=f('updatedDate')))
 
 
-def chon(u, gioi_han, da_xem=None):
-    """Văn bản chứng khoán trong sitemap: chưa có lên trước (theo thứ tự ưu tiên), rồi văn bản xem lâu nhất."""
+def chon(u, gioi_han, da_xem=None, han_cot_loi=None):
+    """Thứ tự: văn bản cốt lõi quá hạn kiểm tra (han_cot_loi: mốc thời gian), văn bản chưa có (theo thứ tự ưu tiên),
+    rồi văn bản lâu chưa xem lại nhất."""
     da_xem = da_xem or {}
     ck = [x for x in u if 'chung-khoan' in x]
     ut = []
     for p in UU_TIEN:
         ut += [x for x in ck + u if p in x and 'sua-doi' not in x.split(p)[0] and 'hop-nhat' not in x.split(p)[0]][:1]
     ds = list(dict.fromkeys(ut + ck))
-    return ([x for x in ds if x not in da_xem] + sorted((x for x in ds if x in da_xem), key=lambda x: da_xem[x]))[:gioi_han]
+    qua_han = [x for x in ut if x in da_xem and han_cot_loi and da_xem[x] < han_cot_loi]
+    cu = sorted((x for x in ds if x in da_xem and x not in qua_han), key=lambda x: da_xem[x])
+    return (qua_han + [x for x in ds if x not in da_xem] + cu)[:gioi_han]
+
+
+def sitemap(k):
+    """Địa chỉ văn bản trong mọi sitemap con mà robots.txt khai báo."""
+    con = re.findall(r'<loc>(https://vbpl\.vn/sitemap/\d+\.xml)</loc>', k.get('https://vbpl.vn/sitemap.xml'))
+    if not con:
+        raise Dung('vbpl.vn đổi định dạng: danh mục sitemap rỗng')
+    u = []
+    for x in con[:10]:
+        u += re.findall(r'<loc>(https://vbpl\.vn/van-ban/chi-tiet/[^<]+)', k.get(x))
+    if not u:
+        raise Dung('Sitemap vbpl.vn rỗng')
+    return u
 
 
 def lay(k, gioi_han, da_xem=None, **_):
-    u = []
-    for i in (1, 2):
-        u += re.findall(r'<loc>(https://vbpl\.vn/van-ban/chi-tiet/[^<]+)', k.get(f'https://vbpl.vn/sitemap/{i}.xml'))
-    if not u:
-        raise Dung('Sitemap vbpl.vn rỗng')
-    ds, tot = chon(u, gioi_han, da_xem), 0
+    han = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time() - 86400 * int(os.environ.get('NAP_COT_LOI_NGAY', '7'))))
+    u = sitemap(k)
+    ds, tot = chon(u, gioi_han, da_xem, han), 0
     for x in ds:
         # Trang lỗi hay khác dạng (văn bản không có toàn văn...) thì bỏ qua để không chặn các lượt sau;
         # trần lời gọi, mất kết nối vẫn dừng cả nguồn.

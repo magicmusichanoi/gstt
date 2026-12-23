@@ -59,7 +59,7 @@ TIN = json.dumps(dict(data=dict(list=[dict(id=7, title='VDU: Nghị quyết Hộ
 def mang(doi=None):
     """Mạng giả: trả mẫu theo địa chỉ, đếm lời gọi."""
     goi = []
-    b = {'https://vbpl.vn/robots.txt': 'User-Agent: *\nDisallow: /api/\n', 'https://vbpl.vn/sitemap/1.xml': '<loc>https://vbpl.vn/van-ban/chi-tiet/tt-chung-khoan--1</loc>', 'https://vbpl.vn/sitemap/2.xml': '',
+    b = {'https://vbpl.vn/robots.txt': 'User-Agent: *\nDisallow: /api/\n', 'https://vbpl.vn/sitemap.xml': '<loc>https://vbpl.vn/sitemap/1.xml</loc><loc>https://vbpl.vn/sitemap/2.xml</loc>', 'https://vbpl.vn/sitemap/1.xml': '<loc>https://vbpl.vn/van-ban/chi-tiet/tt-chung-khoan--1</loc>', 'https://vbpl.vn/sitemap/2.xml': '',
          'https://vbpl.vn/van-ban/chi-tiet/tt-chung-khoan--1': trang_vb(), f'{ubcknn.GOC}/m/tintc-skin/thanhtra-gimst': DS, f'{ubcknn.GOC}/l/chitittinttgs?dDocName=APP0000000001': CT, **(doi or {})}
 
     def h(r):
@@ -152,6 +152,9 @@ def test_vbpl_chon_van_ban_moi_roi_luan_phien():
     assert vbpl.chon(u, 2) == u[:2]          # văn bản ưu tiên đứng đầu; không lấy văn bản ngoài chứng khoán
     # Đã xem cả ba: văn bản chưa có lên trước, sau đó văn bản lâu chưa xem lại
     assert vbpl.chon(u, 3, {u[0]: '2026-12-22 19:30:00', u[1]: '2026-12-20 19:30:00'}) == [u[2], u[1], u[0]]
+    # Văn bản cốt lõi quá hạn kiểm tra đứng trước cả văn bản mới
+    assert vbpl.chon(u, 2, {u[0]: '2026-12-01 19:30:00'}, han_cot_loi='2026-12-16 00:00:00') == [u[0], u[1]]
+    assert vbpl.chon(u, 2, {u[0]: '2026-12-20 19:30:00'}, han_cot_loi='2026-12-16 00:00:00') == [u[1], u[2]]
 
 
 def test_vbpl_lich_nap_khong_lap_lai_va_bo_qua_trang_hong(tmp_path):
@@ -218,6 +221,14 @@ def test_ung_dung_khi_co_du_lieu(c, monkeypatch):
     y = tempfile.mkdtemp()
     monkeypatch.setattr(main, 'YEU_CAU', y)
     assert k.post('/api/mo/nap-lai', json={}).status_code == 403 and qt.post('/api/mo/nap-lai', json={}).status_code == 200 and qt.post('/api/mo/nap-lai', json={}).status_code == 429
+    # Văn bản thêm ở lượt nạp gần nhất được đánh dấu; lượt sau không còn văn bản mới thì hết đánh dấu
+    vb = k.get('/api/mo/ban-ghi?loai=van_ban').json()
+    assert vb and all(x['vua_them'] and x['them_luc'] for x in vb)
+    import time as _t
+    _t.sleep(1.1)
+    N.nap(d, nguon=['vbpl'], transport=mang()[0])
+    main.MO.mt = 0
+    assert not any(x['vua_them'] for x in k.get('/api/mo/ban-ghi?loai=van_ban').json())
     # Tệp xuất bản hỏng: giữ dữ liệu đang có
     open(os.path.join(d, 'mo.sqlite'), 'wb').write(b'hong')
     assert k.get('/api/mo/ban-ghi?loai=van_ban').json()
