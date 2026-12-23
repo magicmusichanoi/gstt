@@ -9,6 +9,8 @@ from .http import Dung, LoiTrang
 MA, TEN, HOSTS, LOAI = 'vbpl', 'CSDL quốc gia về pháp luật (vbpl.vn)', ('vbpl.vn',), 'van_ban'
 UU_TIEN = ['luat-chung-khoan-so-54-2019-qh14', 'luat-sua-doi-bo-sung-mot-so-dieu-cua-luat-chung-khoan-so-26-2026-qh16', '-155-2020-nd-cp', 'nghi-dinh-so-156-2020-nd-cp', 'nghi-dinh-so-128-2021-nd-cp', 'nghi-dinh-so-306-2025-nd-cp',
            'thong-tu-so-96-2020-tt-btc', 'thong-tu-so-138-2025-tt-btc', 'thong-tu-so-95-2020-tt-btc', 'thong-tu-so-120-2020-tt-btc', 'van-ban-hop-nhat-so-102-vbhn-vpqh-2026']
+# Văn bản thuộc thị trường chứng khoán, nhận theo địa chỉ (tiêu đề không dấu). Thứ tự = thứ tự ưu tiên lấy.
+TU_KHOA = ['chung-khoan', 'trai-phieu', 'co-phieu', 'quy-dau-tu', 'niem-yet', 'chao-ban', 'cong-ty-dai-chung', 'phong-chong-rua-tien']
 
 
 def doc_trang(s):
@@ -47,7 +49,7 @@ def chon(u, gioi_han, da_xem=None, han_cot_loi=None):
     """Thứ tự: văn bản cốt lõi quá hạn kiểm tra (han_cot_loi: mốc thời gian), văn bản chưa có (theo thứ tự ưu tiên),
     rồi văn bản lâu chưa xem lại nhất."""
     da_xem = da_xem or {}
-    ck = [x for x in u if 'chung-khoan' in x]
+    ck = list(dict.fromkeys(x for w in TU_KHOA for x in u if w in x))
     ut = []
     for p in UU_TIEN:
         ut += [x for x in ck + u if p in x and 'sua-doi' not in x.split(p)[0] and 'hop-nhat' not in x.split(p)[0]][:1]

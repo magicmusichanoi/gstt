@@ -155,6 +155,9 @@ def test_vbpl_chon_van_ban_moi_roi_luan_phien():
     # Văn bản cốt lõi quá hạn kiểm tra đứng trước cả văn bản mới
     assert vbpl.chon(u, 2, {u[0]: '2026-12-01 19:30:00'}, han_cot_loi='2026-12-16 00:00:00') == [u[0], u[1]]
     assert vbpl.chon(u, 2, {u[0]: '2026-12-20 19:30:00'}, han_cot_loi='2026-12-16 00:00:00') == [u[1], u[2]]
+    # Văn bản trái phiếu, quỹ đầu tư cũng thuộc phạm vi, xếp sau văn bản chứng khoán
+    v = u + [f'https://vbpl.vn/van-ban/chi-tiet/{x}' for x in ('nd-trai-phieu--5', 'tt-quy-dau-tu--6')]
+    assert vbpl.chon(v, 10) == u[:3] + v[4:]
 
 
 def test_vbpl_lich_nap_khong_lap_lai_va_bo_qua_trang_hong(tmp_path):

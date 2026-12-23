@@ -65,7 +65,8 @@ def nap(d, nguon=None, gioi_han=10, ma=(), transport=None):
         kq = []
         for n in nguon or NGUON:
             m, t0, luc = NGUON[n], time.time(), now()
-            c, hong, k = dict(moi=0, doi=0, nhu_cu=0), False, Khach(m.HOSTS, tran=int(os.environ.get('NAP_TRAN', '60')), transport=transport)
+            gh = int(os.environ.get('NAP_GIOI_HAN_' + n.upper()) or gioi_han)     # giới hạn riêng từng nguồn, vd NAP_GIOI_HAN_VBPL=500
+            c, hong, k = dict(moi=0, doi=0, nhu_cu=0), False, Khach(m.HOSTS, tran=max(int(os.environ.get('NAP_TRAN', '60')), gh + 20), transport=transport)
             # Đã có gì: để nguồn ưu tiên địa chỉ chưa lấy, rồi luân phiên địa chỉ lâu chưa xem lại
             da_co = {x for x, in db.execute('SELECT id FROM ban_ghi WHERE nguon=?', (n,))}
             da_xem = dict(db.execute('SELECT url, MAX(lay_luc) FROM ban_ghi WHERE nguon=? GROUP BY url', (n,)))
@@ -73,7 +74,7 @@ def nap(d, nguon=None, gioi_han=10, ma=(), transport=None):
             xem = lambda u: db.execute('INSERT OR REPLACE INTO da_xem VALUES(?,?,?)', (n, u, now()))
             db.execute('BEGIN')
             try:
-                for r in m.lay(k, gioi_han, ma=ma, da_co=da_co, da_xem=da_xem):
+                for r in m.lay(k, gh, ma=ma, da_co=da_co, da_xem=da_xem):
                     kq_ghi = ghi(db, n, r)
                     c[kq_ghi] += 1
                     xem(r['url'])

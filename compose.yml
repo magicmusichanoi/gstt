@@ -52,6 +52,7 @@ services:
       MO_MA: "${MO_MA:-FPT,VNM,HPG}"
       NAP_LICH: "${NAP_LICH:-}"
       NAP_NGUON: "${NAP_NGUON:-}"
+      NAP_GIOI_HAN_VBPL: "${NAP_GIOI_HAN_VBPL:-}"     # số văn bản vbpl mỗi lượt; trần lời gọi tự nâng theo
     volumes: ["./mo:/mo", "./yeucau:/yeucau:ro"]
     mem_limit: 512m
     cpus: 1
