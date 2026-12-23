@@ -17,10 +17,10 @@ from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Request, 
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from rapidfuzz import fuzz
-from . import detect as D, gen, text as T
+from . import detect as D, gen, mo as M, text as T
 from .store import ROLES, Store, hash_pw
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 BANNER = 'Bản mẫu nghiên cứu, không phải hệ thống chính thức của cơ quan nào. Mọi mã, tài khoản, bài đăng, báo cáo đều là dữ liệu mô phỏng.'
 LLM_URL, LLM_MODEL = os.environ.get('INTERNAL_LLM_URL', ''), os.environ.get('INTERNAL_LLM_MODEL', '')
 CAPACITY = int(os.environ.get('CAPACITY_PER_DAY', '10'))
@@ -28,6 +28,9 @@ MAXB = 20 * 1024 * 1024
 X = {}                      # trạng thái phân tích trong bộ nhớ
 RUN = threading.Lock()
 DB: Store = None
+MO: M.Mo = None
+BIEN_DONG = os.environ.get('MO_BIEN_DONG', '0') == '1'      # biến động trên mã thật: chỉ bật ở bản nội bộ
+YEU_CAU = os.environ.get('YEU_CAU_DIR', '')
 
 
 def analyse(over):
@@ -84,7 +87,7 @@ def corpus():
 
 @asynccontextmanager
 async def life(app):
-    global DB
+    global DB, MO
     DB = Store(os.environ.get('DATA_DIR', './data'))
     X['ds'] = gen.generate(int(os.environ.get('SEED', '2026')))
     X['pairs'] = D.pair_scores(X['ds'])
@@ -92,7 +95,11 @@ async def life(app):
     refresh()
     X['index'].build(corpus())
     DB.log('hệ thống', 'khởi động', VERSION)
+    MO = M.Mo(os.environ.get('MO_DIR'), os.environ.get('EMBED_DIR'))
+    mo_tai()
     yield
+    X['index'].dong()
+    MO.ix.dong()
 
 app = FastAPI(title='GSTT Mở', version=VERSION, lifespan=life, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -374,6 +381,11 @@ def letter(i: str, u=NV):
     d.add_paragraph(f'Qua rà soát tự động hồ sơ {f["id"]} nộp ngày {f["submitted"]}, đề nghị Công ty giải trình các nội dung sau:')
     for n, x in enumerate(f['issues'], 1):
         d.add_paragraph(f'{n}. {x["message"]}.')
+    vb = [x for x in MO.r.values() if x['loai'] == 'van_ban' and x['meta']['so_hieu'] in ('96/2020/TT-BTC', '54/2019/QH14')]
+    if vb:
+        d.add_paragraph('Văn bản có thể liên quan (nạp từ nguồn công khai, cán bộ phải kiểm tra hiệu lực và điều khoản áp dụng):')
+        for x in vb:
+            d.add_paragraph(f'- {x["tieu_de"]}; tình trạng do nguồn ghi: {x["meta"]["tinh_trang"].lower()}; nguồn: {x["url"]} (lấy lúc {x["lay_luc"]}).')
     d.add_paragraph('Cán bộ phụ trách phải đối chiếu bản gốc, bổ sung căn cứ pháp lý và trình duyệt trước khi sử dụng.')
     b = io.BytesIO()
     d.save(b)
@@ -543,14 +555,91 @@ def cite_ok(ans, ids):
 
 
 @app.get('/api/search')
-def search(q: str, kind: str = '', ticker: str = '', on: str = '', u=ANY):
-    q = q[:300]
-    r = X['index'].search(q, 12, kind or None, ticker or None, on or None)
+def search(q: str, kind: str = '', ticker: str = '', on: str = '', nguon: str = 'mo_phong', u=ANY):
+    q, ix = q[:300], X['index']
+    if nguon == 'mo':           # không bao giờ trộn hai loại dữ liệu trong một câu trả lời
+        mo_tai()
+        ix = MO.ix
+        if not MO.san:
+            raise HTTPException(404, 'Chưa nạp dữ liệu công khai')
+    r = ix.search(q, 12, kind or None, ticker or None, on or None)
     ans, ai = T.summarize(r[:6], 3, q) if r else [], None
     if r and LLM_URL:
         ai = llm(f'CÂU HỎI: {q}\nNGUỒN:\n' + '\n'.join(f'[{d["id"]}] {d["title"]}: {d["text"][:900]}' for d in r[:6]), u, 'tra cứu')
     DB.log(u['name'], 'tra cứu', '', T.mask(q))
-    return dict(results=[dict({k: d.get(k) for k in ('id', 'kind', 'title', 'ticker', 'day', 'eff_from', 'eff_to')}, text=d['text'][:400]) for d in r], extract=ans, answer=ai, check=cite_ok(ai, [d['id'] for d in r]) if ai else None, vector=X['index'].vstate)
+    return dict(results=[dict({k: d.get(k) for k in ('id', 'kind', 'title', 'ticker', 'day', 'eff_from', 'eff_to', 'tinh_trang', 'url')}, text=d['text'][:400]) for d in r], extract=ans, answer=ai, check=cite_ok(ai, [d['id'] for d in r]) if ai else None, vector=ix.vstate, nguon='mo' if nguon == 'mo' else 'mo_phong')
+
+
+# ---------- Dữ liệu công khai ----------
+def mo_tai():
+    def log(runs):
+        co = {x['target'] for x in DB.q("SELECT target FROM audit WHERE action='nạp dữ liệu công khai'")}
+        for x in reversed(runs):
+            t = f'lượt {x["id"]} {x["nguon"]} {x["bat_dau"]}'
+            if t not in co:
+                DB.log('bộ nạp', 'nạp dữ liệu công khai', t, dict(moi=x['moi'], doi=x['doi'], loi=x['loi']), ok=x['trang_thai'] == 'xong')
+    MO.tai(log)
+
+
+@app.get('/api/mo/nguon')
+def mo_nguon(u=ANY):
+    mo_tai()
+    o = []
+    for k, n in M.NHAN.items():
+        l = [x for x in MO.runs if x['nguon'] == k]
+        tot = next((x for x in l if x['trang_thai'] == 'xong'), None)
+        o.append(dict(ma=k, ten=n, so=sum(map(len, MO.gia.values())) if k == 'gia' else sum(x['nguon'] == k for x in MO.r.values()), lan_cuoi=l[0] if l else None, tot_cuoi=tot and tot['bat_dau']))
+    return dict(nguon=o, runs=MO.runs[:30], bien_dong=BIEN_DONG and u['role'] in ('CV', 'TP'), nap_lai=bool(YEU_CAU) and u['role'] == 'QT')
+
+
+@app.get('/api/mo/ban-ghi')
+def mo_ds(loai: str, q: str = '', u=ANY):
+    mo_tai()
+    k = T.fold(q)
+    r = [MO.hien(x) for x in MO.r.values() if x['loai'] == loai]
+    return sorted([x for x in r if k in T.fold(f'{x["tieu_de"]} {x["ma"]} {x.get("so_hieu", "")}')], key=lambda x: (x['ngay'], x.get('gio', '')), reverse=True)[:300]
+
+
+@app.get('/api/mo/ban-ghi/{i}')
+def mo_ct(i: str, u=ANY):
+    if i not in MO.r:
+        raise HTTPException(404, 'Không có bản ghi')
+    return MO.hien(MO.r[i], True)
+
+
+@app.post('/api/mo/ban-ghi/{i}/reveal')
+def mo_reveal(i: str, b: dict = Body(), u=NV):
+    ly = str(b.get('reason', '')).strip()
+    if i not in MO.r:
+        raise HTTPException(404, 'Không có bản ghi')
+    if len(ly) < 10:
+        raise HTTPException(400, 'Cần nêu lý do (từ 10 ký tự)')
+    DB.log(u['name'], 'xem tên cá nhân (dữ liệu công khai)', i, ly[:300])
+    x = MO.r[i]
+    return dict(tieu_de=x['tieu_de'], noi_dung=x['noi_dung'], url=x['url'])
+
+
+@app.get('/api/mo/gia')
+def mo_gia(ma: str = '', u=ANY):
+    mo_tai()
+    if ma and ma not in MO.gia:
+        raise HTTPException(404, 'Chưa nạp mã này')
+    if ma:
+        return dict(ma=ma, daily=MO.gia[ma], bien_dong=M.bien_dong(MO.gia[ma]) if BIEN_DONG and u['role'] in ('CV', 'TP') else None)
+    return [dict(ma=k, ngay=v[-1]['ngay'], dong=v[-1]['dong'], truoc=v[-2]['dong'] if len(v) > 1 else None, kl=v[-1]['kl'], gt=v[-1]['gt'], phien=len(v), spark=[x['dong'] for x in v[-30:]], lay_luc=v[-1]['lay_luc']) for k, v in MO.gia.items()]
+
+
+@app.post('/api/mo/nap-lai')
+def mo_nap(u=need('QT')):
+    if not YEU_CAU:
+        raise HTTPException(400, 'Chưa cấu hình bộ nạp')
+    p = os.path.join(YEU_CAU, 'yeu_cau')
+    if os.path.exists(p) and time.time() - os.path.getmtime(p) < 3600:
+        raise HTTPException(429, 'Mỗi giờ chỉ được yêu cầu nạp lại một lần')
+    with open(p, 'w') as f:
+        f.write(u['name'])
+    DB.log(u['name'], 'yêu cầu nạp lại dữ liệu công khai')
+    return {'ok': True}
 
 
 @app.post('/api/docs')

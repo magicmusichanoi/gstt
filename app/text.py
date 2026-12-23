@@ -197,22 +197,36 @@ def extract_items(text):
 
 
 # ---------- Tìm kiếm lai ----------
+_EMB, _EMB_LOCK = {}, threading.Lock()
+
+
+def embed_chung(d):
+    """Một mô hình dùng chung cho mọi chỉ mục để tiết kiệm bộ nhớ."""
+    with _EMB_LOCK:
+        if d not in _EMB:
+            _EMB[d] = Embed(d)
+        return _EMB[d]
+
+
 class Embed:
     def __init__(self, d):
         import onnxruntime as ort
         from tokenizers import Tokenizer
         o = ort.SessionOptions()
         o.intra_op_num_threads = 4
+        o.enable_cpu_mem_arena = False
         self.s = ort.InferenceSession(os.path.join(d, 'model.onnx'), o, providers=['CPUExecutionProvider'])
         self.t = Tokenizer.from_file(os.path.join(d, 'tokenizer.json'))
         self.t.enable_truncation(256)
         self.t.enable_padding(pad_id=1, pad_token='<pad>')
         self.names = [i.name for i in self.s.get_inputs()]
 
-    def __call__(self, texts, prefix):
+    def __call__(self, texts, prefix, dung=lambda: False):
         out = []
-        for i in range(0, len(texts), 32):
-            e = self.t.encode_batch([prefix + x for x in texts[i:i + 32]])
+        for i in range(0, len(texts), 16):
+            if dung():
+                raise InterruptedError
+            e = self.t.encode_batch([prefix + x for x in texts[i:i + 16]])
             ids, m = np.array([x.ids for x in e], dtype=np.int64), np.array([x.attention_mask for x in e], dtype=np.int64)
             f = {'input_ids': ids, 'attention_mask': m, 'token_type_ids': np.zeros_like(ids)}
             h = self.s.run(None, {k: f[k] for k in self.names})[0]
@@ -226,6 +240,7 @@ class Index:
 
     def __init__(self, model_dir=None):
         self.docs, self.lock, self.vec, self.emb, self.vstate = [], threading.Lock(), None, None, 'không có mô hình'
+        self.dung, self.luong = False, None
         self.dir = model_dir if model_dir and os.path.exists(os.path.join(model_dir, 'model.onnx')) else None
 
     def tok(self, s):
@@ -251,16 +266,25 @@ class Index:
         with self.lock:
             self.docs, self.voc, self.M, self.vec = docs, voc, M, None
         if self.dir:
-            threading.Thread(target=self._embed, args=(docs,), daemon=True).start()
+            self.luong = threading.Thread(target=self._embed, args=(docs,), daemon=True)
+            self.luong.start()
+
+    def dong(self):
+        """Dừng việc tính vector trước khi tiến trình thoát."""
+        self.dung = True
+        if self.luong:
+            self.luong.join(20)
 
     def _embed(self, docs):
         try:
             self.vstate = 'đang tính'
-            self.emb = self.emb or Embed(self.dir)
-            v = self.emb([d['title'] + '. ' + d['text'][:700] for d in docs], 'passage: ')
+            self.emb = self.emb or embed_chung(self.dir)
+            v = self.emb([d['title'] + '. ' + d['text'][:700] for d in docs], 'passage: ', lambda: self.dung or self.docs is not docs)
             with self.lock:
                 if self.docs is docs:
                     self.vec, self.vstate = v, 'sẵn sàng'
+        except InterruptedError:
+            pass                # đã có bộ tài liệu mới hơn hoặc đang tắt
         except Exception as e:
             self.vstate = f'lỗi: {type(e).__name__}'
 

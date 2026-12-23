@@ -1,17 +1,35 @@
-# GSTT Mở 1.0
+# GSTT Mở 1.1
 
-Bản mẫu giám sát thị trường chứng khoán dựng trên phần mềm nguồn mở. **Toàn bộ dữ liệu là mô phỏng**; không phải hệ thống chính thức của cơ quan nào.
+Bản mẫu giám sát thị trường chứng khoán dựng trên phần mềm nguồn mở. **Dữ liệu tài khoản, lệnh, bài đăng, báo cáo tài chính là mô phỏng**; mục "Dữ liệu công khai" lấy từ nguồn chính thức và tách riêng; không phải hệ thống chính thức của cơ quan nào.
 
 - Chạy: `docker compose up -d --build` (cổng `127.0.0.1:8774`). Mật khẩu ban đầu nằm ở `data/mat_khau_ban_dau.txt`; đổi mật khẩu rồi xóa tệp này.
 - Kiểm thử: `docker build --target test -t gstt-mo:test . && docker run --rm gstt-mo:test`
-- Mô hình ngôn ngữ nội bộ (tùy chọn): đặt `INTERNAL_LLM_URL`, `INTERNAL_LLM_MODEL` (API tương thích OpenAI). Không đặt thì dùng trích đoạn. Không có đường gọi dịch vụ bên ngoài.
+- Mô hình ngôn ngữ nội bộ (tùy chọn): đặt `INTERNAL_LLM_URL`, `INTERNAL_LLM_MODEL` (API tương thích OpenAI). Không đặt thì dùng trích đoạn. Ứng dụng chính nằm trong mạng Docker nội bộ, không có đường ra Internet; chỉ bộ nạp riêng được ra ngoài.
 - `app/gen.py` sinh dữ liệu và khớp lệnh; `app/detect.py` phát hiện; `app/text.py` tin đồn, công bố, tìm kiếm; `app/store.py` phân quyền, nhật ký; `app/main.py` API; `app/static/` giao diện.
 
+## Dữ liệu công khai
+| Mã nguồn | Nơi lấy | Nội dung | Ghi chú |
+|---|---|---|---|
+| `vbpl` | vbpl.vn (sitemap, trang chi tiết) | Văn bản pháp luật về chứng khoán | robots.txt cấm `/api/`, `/Pages/`; bộ nạp không dùng hai nhánh này |
+| `ubcknn` | ssc.gov.vn, mục Thanh tra - giám sát | Thông báo xử phạt | Không có robots.txt |
+| `hnx` | hnx.vn, RSS chính thức | Tiêu đề tin công bố | Máy chủ thiếu chứng chỉ trung gian; đã bổ sung, vẫn xác minh đầy đủ |
+| `hose_tin` | API công khai của trang hsx.vn | Tiêu đề, tóm tắt tin | Trang điều khoản của HOSE chưa có nội dung |
+| `gia` | API công khai của trang hsx.vn | Giá, khối lượng theo ngày | Như trên: chỉ nạp mẫu nhỏ, không đặt lịch, không phát lại ra ngoài |
+
+- Nạp một lần: `docker compose run --rm nap python -m app.nap --mot-lan --gioi-han 10 [--nguon vbpl,hnx]`. Quản trị cũng có nút "Yêu cầu nạp lại" (mỗi giờ một lần).
+- Lịch hằng ngày mặc định **tắt**. Bật bằng `NAP_LICH=19:30`; khi đó chỉ chạy `vbpl,ubcknn,hnx`.
+- Giãn nhịp từ 1,2 giây mỗi lời gọi, tối đa 60 lời gọi mỗi nguồn mỗi lượt, có khóa chống chạy chồng, chỉ gọi máy chủ trong danh sách.
+- Mỗi bản ghi lưu URL, thời điểm lấy, SHA-256. Mỗi lượt nạp được ghi vào nhật ký HMAC.
+- Tên cá nhân được che ở mọi vai trò; chuyên viên, trưởng phòng xem bản gốc phải nêu lý do và được ghi nhật ký. Bộ che dựa trên quy tắc nên có thể sót hoặc che thừa.
+- `MO_BIEN_DONG=1` bật mục "Phiên biến động khác thường" trên mã thật cho CV, TP. Chỉ dùng ở bản nội bộ; đây không phải dấu hiệu vi phạm.
+- Trên vbpl.vn, văn bản "hết hiệu lực một phần" có thể kèm ngày hết hiệu lực. Bộ nạp không coi đó là ngày cả văn bản hết hiệu lực.
+
 ## Giới hạn
+- Dữ liệu cấp tài khoản vẫn là mô phỏng vì không có nguồn mở. Số đo ở mục Đánh giá chỉ tính trên phần mô phỏng.
+- Giá chưa điều chỉnh cổ tức, chia tách. Tin HNX, HOSE chỉ có tiêu đề hoặc tóm tắt, chưa đọc tệp đính kèm.
 - Bộ sinh dữ liệu và bộ phát hiện cùng một người viết, nên số đo chỉ kiểm chứng chức năng.
 - Chưa có bộ nối dữ liệu thật, đăng nhập một lần, kiểm thử xâm nhập độc lập hay xác định cấp độ an ninh mạng.
 - Khóa HMAC và tệp neo nằm cùng máy chủ; triển khai thật phải đặt ở hệ thống riêng.
-- Kho tra cứu chưa có văn bản pháp luật; phải nạp bản chính thức.
 - Mã được viết với sự hỗ trợ của tác nhân AI (Claude), chưa có người rà soát độc lập.
 
 ## Thành phần nguồn mở

@@ -1,21 +1,28 @@
-# GSTT Mở: bản mẫu nguồn mở, dữ liệu mô phỏng. Chỉ bind localhost.
+# GSTT Mở. Ứng dụng nằm trong mạng nội bộ, không có đường ra Internet; chỉ bộ nạp "nap" được ra ngoài.
+# Biến (đặt trong .env): TEN, CONG_WEB, MANG (ba số đầu của dải mạng), MO_MA, MO_BIEN_DONG, NAP_LICH, NAP_NGUON.
+x-chung: &chung
+  image: ${TEN:-gstt-mo}:1.1.0
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: {driver: json-file, options: {max-size: "5m", max-file: "2"}}
 services:
   gstt:
+    <<: *chung
     build: {context: ., target: run}
-    image: gstt-mo:1.0.0
-    container_name: gstt-mo
-    restart: unless-stopped
-    ports: ["127.0.0.1:8774:8000"]
+    container_name: ${TEN:-gstt-mo}
+    networks: [trong]
     environment:
       COOKIE_SECURE: "1"
       CAPACITY_PER_DAY: "10"
-      INTERNAL_LLM_URL: "${INTERNAL_LLM_URL:-}"
+      INTERNAL_LLM_URL: "${INTERNAL_LLM_URL:-}"      # máy chủ mô hình phải nối vào mạng "trong"
       INTERNAL_LLM_MODEL: "${INTERNAL_LLM_MODEL:-}"
-    volumes: ["./data:/data"]
-    read_only: true
+      MO_DIR: /mo
+      YEU_CAU_DIR: /yeucau
+      MO_BIEN_DONG: "${MO_BIEN_DONG:-0}"
+    volumes: ["./data:/data", "./mo:/mo:ro", "./yeucau:/yeucau"]
     tmpfs: ["/tmp:size=256m"]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
     mem_limit: 3g
     cpus: 4
     healthcheck:
@@ -23,7 +30,30 @@ services:
       start_period: 60s
       start_interval: 3s
       interval: 60s
-    logging: {driver: json-file, options: {max-size: "5m", max-file: "2"}}
-networks:
-  default:
-    ipam: {config: [{subnet: 10.213.77.0/28}]}   # máy chủ đã hết dải mặc định của Docker
+  cong:
+    <<: *chung
+    container_name: ${TEN:-gstt-mo}-cong
+    command: ["python","-m","app.cong"]
+    networks: [trong, vao]
+    ports: ["127.0.0.1:${CONG_WEB:-8774}:8000"]
+    mem_limit: 128m
+    cpus: 0.5
+    depends_on: [gstt]
+  nap:
+    <<: *chung
+    container_name: ${TEN:-gstt-mo}-nap
+    command: ["python","-m","app.nap","--canh"]
+    networks: [ra]
+    environment:
+      MO_DIR: /mo
+      YEU_CAU_DIR: /yeucau
+      MO_MA: "${MO_MA:-FPT,VNM,HPG}"
+      NAP_LICH: "${NAP_LICH:-}"
+      NAP_NGUON: "${NAP_NGUON:-}"
+    volumes: ["./mo:/mo", "./yeucau:/yeucau:ro"]
+    mem_limit: 512m
+    cpus: 1
+networks:       # dải đặt tay vì máy chủ đã hết dải mặc định của Docker
+  trong: {internal: true, ipam: {config: [{subnet: "${MANG:-10.213.79}.0/28"}]}}
+  vao: {ipam: {config: [{subnet: "${MANG:-10.213.79}.16/28"}]}}
+  ra: {ipam: {config: [{subnet: "${MANG:-10.213.79}.32/28"}]}}

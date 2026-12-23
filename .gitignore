@@ -5,3 +5,5 @@ __pycache__/
 *.pyc
 app/static/vendor/
 build.log
+mo/
+yeucau/
