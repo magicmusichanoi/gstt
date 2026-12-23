@@ -89,6 +89,8 @@ Bộ phát hiện giao dịch gồm 8 loại: lệnh ảo, xếp lớp lệnh, k
 
 **Thu thập, bóc tách, làm sạch** – đọc PDF, ảnh, DOCX (lớp chữ hoặc OCR Tesseract), trích chỉ tiêu và kiểm tra chất lượng dữ liệu CSV; tệp chỉ xử lý trên máy chủ.
 
+Ví dụ dưới đây dùng tệp [`mau/bctc-mau.pdf`](mau/bctc-mau.pdf) – bảng cân đối của một công ty giả định, số liệu mô phỏng, có cài sẵn hai lỗi. Hệ thống trích 13 chỉ tiêu và phát hiện cả hai: tài sản ngắn hạn (mã 100) lệch 20.000 so với tổng các khoản con, và tổng tài sản không bằng tổng nguồn vốn.
+
 ![Thu thập, bóc tách, làm sạch](hinh/boc-tach.png)
 
 ### 3.5. Kiểm soát
