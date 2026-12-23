@@ -28,6 +28,10 @@ def doc_rss(s, kenh):
                    ca_nhan=int(co_ca_nhan(td)), meta=dict(gio=t.strftime('%H:%M'), kenh=kenh))
 
 
-def lay(k, gioi_han, **_):
+def lay(k, gioi_han, da_co=(), **_):
+    """Lấy cả kênh: mỗi kênh một lời gọi, kênh tổ chức phát hành giữ khoảng 2 ngày (100 tin, 23/12/2026)."""
     for ten, p in KENH.items():
-        yield from list(doc_rss(k.get('https://www.hnx.vn/' + p), ten))[:gioi_han * 5]
+        ds = list(doc_rss(k.get('https://www.hnx.vn/' + p), ten))
+        if da_co and not any(x['id'] in da_co for x in ds):
+            k.canh_bao.append(f'Kênh {ten}: không tin nào trùng lượt trước, có thể sót tin trước {ds[-1]["ngay"]}')
+        yield from ds

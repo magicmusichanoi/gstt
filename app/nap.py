@@ -13,6 +13,7 @@ import time
 SQL = """
 CREATE TABLE IF NOT EXISTS ban_ghi(id TEXT PRIMARY KEY, nguon TEXT, loai TEXT, tieu_de TEXT, noi_dung TEXT, ma TEXT, ngay TEXT, url TEXT, ca_nhan INT, meta TEXT, sha TEXT, lay_luc TEXT);
 CREATE TABLE IF NOT EXISTS gia(ma TEXT, ngay TEXT, mo REAL, cao REAL, thap REAL, dong REAL, kl INT, gt REAL, url TEXT, sha TEXT, lay_luc TEXT, PRIMARY KEY(ma,ngay));
+CREATE TABLE IF NOT EXISTS da_xem(nguon TEXT, url TEXT, luc TEXT, PRIMARY KEY(nguon,url));
 CREATE TABLE IF NOT EXISTS lan_nap(id INTEGER PRIMARY KEY, nguon TEXT, bat_dau TEXT, giay REAL, trang_thai TEXT, moi INT, doi INT, nhu_cu INT, goi INT, byte INT, loi TEXT);
 """
 now = lambda: time.strftime('%Y-%m-%d %H:%M:%S')
@@ -62,16 +63,25 @@ def nap(d, nguon=None, gioi_han=10, ma=(), transport=None):
         kq = []
         for n in nguon or NGUON:
             m, t0, luc = NGUON[n], time.time(), now()
-            c, loi, k = dict(moi=0, doi=0, nhu_cu=0), '', Khach(m.HOSTS, tran=int(os.environ.get('NAP_TRAN', '60')), transport=transport)
+            c, hong, k = dict(moi=0, doi=0, nhu_cu=0), False, Khach(m.HOSTS, tran=int(os.environ.get('NAP_TRAN', '60')), transport=transport)
+            # Đã có gì: để nguồn ưu tiên địa chỉ chưa lấy, rồi luân phiên địa chỉ lâu chưa xem lại
+            da_co = {x for x, in db.execute('SELECT id FROM ban_ghi WHERE nguon=?', (n,))}
+            da_xem = dict(db.execute('SELECT url, MAX(lay_luc) FROM ban_ghi WHERE nguon=? GROUP BY url', (n,)))
+            da_xem.update(db.execute('SELECT url, luc FROM da_xem WHERE nguon=?', (n,)))
+            xem = lambda u: db.execute('INSERT OR REPLACE INTO da_xem VALUES(?,?,?)', (n, u, now()))
             db.execute('BEGIN')
             try:
-                for r in m.lay(k, gioi_han, ma=ma):
+                for r in m.lay(k, gioi_han, ma=ma, da_co=da_co, da_xem=da_xem):
                     c[ghi(db, n, r)] += 1
+                    xem(r['url'])
+                for u, _ in k.bo_qua:
+                    xem(u)
                 db.execute('COMMIT')
+                loi = '; '.join(k.canh_bao)
             except Exception as e:      # một nguồn hỏng không ảnh hưởng nguồn khác; dữ liệu cũ giữ nguyên
                 db.execute('ROLLBACK')
-                loi, c = str(e) if isinstance(e, Dung) else f'Lỗi xử lý: {type(e).__name__}', dict(moi=0, doi=0, nhu_cu=0)
-            x = dict(nguon=n, bat_dau=luc, giay=round(time.time() - t0, 1), trang_thai='loi' if loi else 'xong', **c, goi=k.goi, byte=k.byte, loi=loi[:300])
+                hong, loi, c = True, str(e) if isinstance(e, Dung) else f'Lỗi xử lý: {type(e).__name__}', dict(moi=0, doi=0, nhu_cu=0)
+            x = dict(nguon=n, bat_dau=luc, giay=round(time.time() - t0, 1), trang_thai='loi' if hong else 'xong', **c, goi=k.goi, byte=k.byte, loi=loi[:300])
             db.execute('INSERT INTO lan_nap(nguon,bat_dau,giay,trang_thai,moi,doi,nhu_cu,goi,byte,loi) VALUES(:nguon,:bat_dau,:giay,:trang_thai,:moi,:doi,:nhu_cu,:goi,:byte,:loi)', x)
             kq.append(x)
             print(json.dumps(x, ensure_ascii=False), flush=True)

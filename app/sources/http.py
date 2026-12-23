@@ -15,6 +15,10 @@ class Dung(Exception):
     """Dừng nguồn này, giữ dữ liệu cũ."""
 
 
+class LoiTrang(Dung):
+    """Một trang trả mã lỗi; nguồn có danh sách trang có thể bỏ qua trang đó."""
+
+
 def ctx():
     c = ssl.create_default_context(cafile=certifi.where())
     # www.hnx.vn không gửi chứng chỉ trung gian; bổ sung bản lấy từ GlobalSign, vẫn xác minh tới CA gốc.
@@ -27,6 +31,7 @@ class Khach:
         self.hosts, self.tran, self.nhip = set(hosts), tran, max(1.0, nhip) if transport is None else 0
         self.c = httpx.Client(headers={'User-Agent': UA}, timeout=30, follow_redirects=False, transport=transport, verify=ctx())
         self.goi, self.byte, self.cuoi, self.rb = 0, 0, 0.0, {}
+        self.canh_bao, self.bo_qua = [], []      # ghi vào lượt nạp; trang bỏ qua vẫn tính là đã xem
 
     def _raw(self, url):
         for _ in range(6):
@@ -73,5 +78,5 @@ class Khach:
             raise Dung(f'robots.txt không cho phép: {urlsplit(url).path}')
         st, b, _ = self._raw(url)
         if st != 200:
-            raise Dung(f'{urlsplit(url).hostname} trả {st}')
+            raise LoiTrang(f'{urlsplit(url).hostname} trả {st}')
         return b.decode('utf-8-sig', 'replace')

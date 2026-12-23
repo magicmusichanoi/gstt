@@ -2,7 +2,7 @@
 import json
 import re
 from .chung import chu
-from .http import Dung
+from .http import Dung, LoiTrang
 
 MA, TEN, HOSTS, LOAI = 'vbpl', 'CSDL quốc gia về pháp luật (vbpl.vn)', ('vbpl.vn',), 'van_ban'
 UU_TIEN = ['luat-chung-khoan-so-54-2019-qh14', 'luat-sua-doi-bo-sung-mot-so-dieu-cua-luat-chung-khoan-so-26-2026-qh16', '-155-2020-nd-cp', 'nghi-dinh-so-156-2020-nd-cp', 'nghi-dinh-so-128-2021-nd-cp', 'nghi-dinh-so-306-2025-nd-cp',
@@ -41,16 +41,40 @@ def ban_ghi(s, url):
                           ngay_nguon_ghi=f('effTo') if mot_phan else '', tinh_trang=tt['name'], nguon_cap_nhat=f('updatedDate')))
 
 
-def lay(k, gioi_han, **_):
+def chon(u, gioi_han, da_xem=None):
+    """Văn bản chứng khoán trong sitemap: chưa có lên trước (theo thứ tự ưu tiên), rồi văn bản xem lâu nhất."""
+    da_xem = da_xem or {}
+    ck = [x for x in u if 'chung-khoan' in x]
+    ut = []
+    for p in UU_TIEN:
+        ut += [x for x in ck + u if p in x and 'sua-doi' not in x.split(p)[0] and 'hop-nhat' not in x.split(p)[0]][:1]
+    ds = list(dict.fromkeys(ut + ck))
+    return ([x for x in ds if x not in da_xem] + sorted((x for x in ds if x in da_xem), key=lambda x: da_xem[x]))[:gioi_han]
+
+
+def lay(k, gioi_han, da_xem=None, **_):
     u = []
     for i in (1, 2):
         u += re.findall(r'<loc>(https://vbpl\.vn/van-ban/chi-tiet/[^<]+)', k.get(f'https://vbpl.vn/sitemap/{i}.xml'))
     if not u:
         raise Dung('Sitemap vbpl.vn rỗng')
-    ck = [x for x in u if 'chung-khoan' in x]
-    chon = []
-    for p in UU_TIEN:
-        chon += [x for x in ck + u if p in x and 'sua-doi' not in x.split(p)[0] and 'hop-nhat' not in x.split(p)[0]][:1]
-    chon = list(dict.fromkeys(chon + ck))[:gioi_han]
-    for x in chon:
-        yield ban_ghi(k.get(x), x)
+    ds, tot = chon(u, gioi_han, da_xem), 0
+    for x in ds:
+        # Trang lỗi hay khác dạng (văn bản không có toàn văn...) thì bỏ qua để không chặn các lượt sau;
+        # trần lời gọi, mất kết nối vẫn dừng cả nguồn.
+        try:
+            r = ban_ghi(k.get(x), x)
+        except LoiTrang as e:
+            k.bo_qua.append((x, str(e)))
+            continue
+        except Dung as e:
+            if 'đổi định dạng' not in str(e):
+                raise
+            k.bo_qua.append((x, str(e)))
+            continue
+        tot += 1
+        yield r
+    if ds and not tot:
+        raise Dung('Không đọc được văn bản nào: ' + k.bo_qua[0][1])
+    if k.bo_qua:
+        k.canh_bao.append(f'Bỏ qua {len(k.bo_qua)} văn bản: ' + k.bo_qua[0][1])

@@ -146,6 +146,35 @@ def test_nap_lai_khong_trung_va_loi_rieng_tung_nguon(tmp_path):
         assert N.nap(d, transport=t) is None
 
 
+
+def test_vbpl_chon_van_ban_moi_roi_luan_phien():
+    u = [f'https://vbpl.vn/van-ban/chi-tiet/{x}' for x in ('luat-chung-khoan-so-54-2019-qh14--1', 'tt-chung-khoan--2', 'tt-chung-khoan--3', 'nghi-dinh-khac--4')]
+    assert vbpl.chon(u, 2) == u[:2]          # văn bản ưu tiên đứng đầu; không lấy văn bản ngoài chứng khoán
+    # Đã xem cả ba: văn bản chưa có lên trước, sau đó văn bản lâu chưa xem lại
+    assert vbpl.chon(u, 3, {u[0]: '2026-12-22 19:30:00', u[1]: '2026-12-20 19:30:00'}) == [u[2], u[1], u[0]]
+
+
+def test_vbpl_lich_nap_khong_lap_lai_va_bo_qua_trang_hong(tmp_path):
+    d, g = str(tmp_path), 'https://vbpl.vn/van-ban/chi-tiet/'
+    trang = {g + f'tt-chung-khoan--{i}': trang_vb(so=f'0{i}/2020/TT-VD') for i in (1, 2, 3)}
+    trang[g + 'tt-chung-khoan--4'] = httpx.Response(404)
+    trang[g + 'tt-chung-khoan--5'] = '<html>trang không có toàn văn</html>'
+    sm = {'https://vbpl.vn/sitemap/1.xml': ''.join(f'<loc>{x}</loc>' for x in sorted(trang))}
+    lay = lambda: N.nap(d, nguon=['vbpl'], gioi_han=2, transport=mang({**sm, **trang})[0])[0]
+    ten = lambda: {x for x, in sqlite3.connect(os.path.join(d, 'mo.sqlite')).execute('SELECT url FROM ban_ghi')}
+    r1, r2, r3 = lay(), lay(), lay()
+    assert r1['moi'] == 2 and r2['moi'] == 1 and len(ten()) == 3        # lượt 2 lấy văn bản mới, không lặp lượt 1
+    assert all(x['trang_thai'] == 'xong' for x in (r1, r2, r3)) and 'Bỏ qua' in r2['loi'] and 'Bỏ qua' in r3['loi']
+    assert r3['moi'] == 0 and r3['nhu_cu'] == 1                         # trang hỏng đã tính là đã xem, không chặn lượt sau
+    r4 = lay()
+    assert r4['moi'] == 0 and r4['nhu_cu'] == 2 and not r4['loi']      # hết văn bản mới: xem lại hai văn bản lâu nhất
+
+
+def test_hnx_lay_ca_kenh_va_bao_co_the_sot():
+    k = http.Khach(['www.hnx.vn'], transport=mang({'https://www.hnx.vn/' + p: rss(*[f'Tin {i} (VDU)' for i in range(100)], goc=1000 * (j + 1)) for j, p in enumerate(hnx.KENH.values())})[0])
+    assert len(list(hnx.lay(k, 10))) == 200 and not k.canh_bao
+    assert len(list(hnx.lay(k, 10, da_co={'HNX-1005'}))) == 200 and len(k.canh_bao) == 1 and 'Tổ chức phát hành' in k.canh_bao[0]
+
 def test_gio_hose():
     x = next(hose_tin.doc(TIN))       # 1798016617 là 09:03 giờ Việt Nam
     assert (x['ngay'], x['meta']['gio'], x['ma']) == ('2026-12-23', '09:03', 'VDU')
