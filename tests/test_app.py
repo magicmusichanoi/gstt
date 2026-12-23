@@ -194,3 +194,16 @@ def test_mo_hinh_vector_nap_duoc():
         pytest.skip('không có mô hình')
     v = text.Embed(d)(['công ty ký hợp đồng lớn', 'doanh nghiệp đạt thỏa thuận giá trị cao', 'thời tiết hôm nay có mưa'], 'query: ')
     assert v[0] @ v[1] > v[0] @ v[2]
+
+
+def test_do_du_lieu_ca_nhan_khong_bat_nham_so_tien():
+    from app import text as T
+    bang = 'A. Tài sản ngắn hạn 100 1.250.000 1.120.000\nTổng cộng tài sản 270 2.230.000 2.120.000\nNợ ngắn hạn 310 700.000 650.000'
+    assert T.scan(bang)['pii'] == []
+    co = T.scan('Gọi 0912 345 678 hoặc 0912.345.678, CCCD 001234567890')['pii']
+    assert {x['loai'] for x in co} == {'Số điện thoại', 'Số định danh/CCCD'}
+
+
+def test_bao_loi_cong_bo_viet_so_kieu_viet_nam():
+    from app import text as T
+    assert T.so(1250000) == '1.250.000' and T.so(20000, True) == '+20.000' and T.so(-5, True) == '-5'

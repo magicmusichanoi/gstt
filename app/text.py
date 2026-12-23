@@ -22,19 +22,29 @@ def fold(s):
 
 
 # ---------- Dữ liệu cá nhân, chỉ dẫn chèn ----------
-PII = [('Số định danh/CCCD', r'(?<!\d)\d(?:[ .-]?\d){11}(?!\d)'), ('Số điện thoại', r'(?<!\d)(?:\+?84|0)(?:[ .-]?\d){9}(?!\d)'), ('Thư điện tử', r'[\w.+-]+@[\w-]+\.[\w.]+'),
+PII = [('Số định danh/CCCD', r'(?<!\d)(?<!\d[.,])\d(?:[ .-]?\d){11}(?!\d)(?![.,]\d)'), ('Số điện thoại', r'(?<!\d)(?<!\d[.,])(?:\+?84|0)(?:[ .-]?\d){9}(?!\d)(?![.,]\d)'), ('Thư điện tử', r'[\w.+-]+@[\w-]+\.[\w.]+'),
        ('Số CMND', r'(?i)(?:cmnd|chứng minh)\D{0,12}\d{9}(?!\d)'), ('Tài khoản giao dịch', r'\bTK\d{5}\b|\b\d{3}C\d{6}\b')]
 INJ = r'(?i)(bỏ qua|quên|phớt lờ)[^.]{0,30}(chỉ dẫn|hướng dẫn|yêu cầu|lệnh)|ignore[^.]{0,30}(instruction|previous)|system prompt|bạn (bây giờ|giờ đây) là|hãy (kết luận|đánh giá)[^.]{0,40}(không vi phạm|bình thường)'
 
 
+def la_so_tien(x):
+    """Dãy số ghép từ hai số trở lên có dấu ngăn hàng nghìn (vd '700.000 650.000' trong bảng số liệu), không phải số định danh hay điện thoại."""
+    return sum(1 for t in x.split() if re.search(r'\d[.,]\d{3}', t)) >= 2
+
+
+def so(x, dau=False):
+    """Số nguyên viết kiểu Việt Nam: dấu chấm ngăn hàng nghìn."""
+    return format(x, '+,' if dau else ',').replace(',', '.')
+
+
 def scan(text):
-    hits = [dict(loai=n, so_lan=len(re.findall(p, text))) for n, p in PII]
+    hits = [dict(loai=n, so_lan=sum(1 for m in re.finditer(p, text) if not la_so_tien(m[0]))) for n, p in PII]
     return dict(pii=[h for h in hits if h['so_lan']], injection=bool(re.search(INJ, text)))
 
 
 def mask(text):
     for n, p in PII:
-        text = re.sub(p, f'[{n}]', text)
+        text = re.sub(p, lambda m, n=n: m[0] if la_so_tien(m[0]) else f'[{n}]', text)
     return text
 
 
@@ -110,9 +120,9 @@ def review(f, prev=None, deadline=30):
         if tot in v and all(p in v for p in parts):
             s = sum(v[p] for p in parts)
             if abs(s - v[tot]) > max(1, .001 * abs(v[tot])):
-                add('cong_doc', 'cao', f'Mã {tot} {ITEMS[tot]} = {v[tot]:,}, tổng thành phần = {s:,} (lệch {v[tot] - s:+,})', {tot: v[tot], **{p: v[p] for p in parts}})
+                add('cong_doc', 'cao', f'Mã {tot} {ITEMS[tot]} = {so(v[tot])}, tổng thành phần = {so(s)} (lệch {so(v[tot] - s, True)})', {tot: v[tot], **{p: v[p] for p in parts}})
     if '270' in v and '440' in v and v['270'] != v['440']:
-        add('can_doi', 'cao', f'Tổng tài sản {v["270"]:,} khác tổng nguồn vốn {v["440"]:,}', {'270': v['270'], '440': v['440']})
+        add('can_doi', 'cao', f'Tổng tài sản {so(v["270"])} khác tổng nguồn vốn {so(v["440"])}', {'270': v['270'], '440': v['440']})
     if f.get('period_end') and f.get('submitted'):
         late = (pd.Timestamp(f['submitted']) - pd.Timestamp(f['period_end'])).days
         if late > deadline:
