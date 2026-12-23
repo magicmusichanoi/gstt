@@ -1,4 +1,4 @@
-# GSTT Mở 1.1
+# GSTT Mở 1.2
 
 Bản mẫu giám sát thị trường chứng khoán dựng trên phần mềm nguồn mở. **Dữ liệu tài khoản, lệnh, bài đăng, báo cáo tài chính là mô phỏng**; mục "Dữ liệu công khai" lấy từ nguồn chính thức và tách riêng; không phải hệ thống chính thức của cơ quan nào.
 
@@ -23,6 +23,13 @@ Bản mẫu giám sát thị trường chứng khoán dựng trên phần mềm 
 - Tên cá nhân được che ở mọi vai trò; chuyên viên, trưởng phòng xem bản gốc phải nêu lý do và được ghi nhật ký. Bộ che dựa trên quy tắc nên có thể sót hoặc che thừa.
 - `MO_BIEN_DONG=1` bật mục "Phiên biến động khác thường" trên mã thật cho CV, TP. Chỉ dùng ở bản nội bộ; đây không phải dấu hiệu vi phạm.
 - Trên vbpl.vn, văn bản "hết hiệu lực một phần" có thể kèm ngày hết hiệu lực. Bộ nạp không coi đó là ngày cả văn bản hết hiệu lực.
+
+## Đánh giá
+- Màn "Đánh giá" có hai phần. **Tập hiệu chỉnh** (hạt giống 2026) là dữ liệu đã dùng để chỉnh ngưỡng, nên số đo ở đây đẹp hơn thực tế.
+- **Tập giữ kín** gồm 5 hạt giống cài hành vi như tập hiệu chỉnh và 5 hạt giống "biến thể khó" (hành vi kín đáo hơn, bộ phát hiện chưa được chỉnh theo; xem `gen.KHO`). Ngưỡng được chốt trước rồi mới chạy; kết quả báo trung bình ± độ lệch chuẩn và thấp – cao. Mã: `app/danhgia.py`.
+- Chạy ở tiến trình con mức ưu tiên thấp mỗi khi tham số đổi (khoảng 3–4 phút), lưu `data/giu_kin_<khóa>.json`. Tắt bằng `GIU_KIN=0`.
+- Hạt giống đã được xem để sửa bộ phát hiện thì thôi dùng làm tập giữ kín và được ghi lại (`DA_DUNG`), hiện trên màn hình.
+- Cảnh báo học máy có bảng đóng góp từng yếu tố: thay riêng từng yếu tố bằng trung vị rồi chấm lại điểm.
 
 ## Giới hạn
 - Dữ liệu cấp tài khoản vẫn là mô phỏng vì không có nguồn mở. Số đo ở mục Đánh giá chỉ tính trên phần mô phỏng.
