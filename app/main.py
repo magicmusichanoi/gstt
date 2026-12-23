@@ -274,7 +274,7 @@ def overview(u=ANY):
     tot = sorted(((t, round(100 * (1 - float(np.prod([1 - .38 * v for v in r.values()]))), 1), len(r), {k: round(100 * v) for k, v in r.items()}) for t, r in risk.items()), key=lambda z: -z[1])
     cs = DB.q('SELECT status,due FROM cases')
     return dict(alerts=len(al), per_day=per, capacity=CAPACITY, over=sum(v > CAPACITY for v in per.values()), top=al[:12], risk=[dict(ticker=t, score=s, sources=n, parts=p) for t, s, n, p in tot],
-                open_cases=sum(c['status'] != 'da_dong' for c in cs), late=sum(c['status'] != 'da_dong' and c['due'] < time.time() for c in cs), clusters=len(X['clusters']), orders=len(ds['orders']), trades=len(ds['trades']))
+                open_cases=sum(c['status'] != 'da_dong' for c in cs), late=sum(c['status'] != 'da_dong' and c['due'] < time.time() for c in cs), clusters=len(X['clusters']), orders=len(ds['orders']), trades=len(ds['trades']), nap=canh_bao_nap())
 
 
 @app.get('/api/market')
@@ -622,7 +622,33 @@ def mo_nguon(u=ANY):
         l = [x for x in MO.runs if x['nguon'] == k]
         tot = next((x for x in l if x['trang_thai'] == 'xong'), None)
         o.append(dict(ma=k, ten=n, so=sum(map(len, MO.gia.values())) if k == 'gia' else sum(x['nguon'] == k for x in MO.r.values()), lan_cuoi=l[0] if l else None, tot_cuoi=tot and tot['bat_dau']))
-    return dict(nguon=o, runs=MO.runs[:30], bien_dong=BIEN_DONG and u['role'] in ('CV', 'TP'), nap_lai=bool(YEU_CAU) and u['role'] == 'QT')
+    return dict(nguon=o, canh_bao=canh_bao_nap(), runs=MO.runs[:30], bien_dong=BIEN_DONG and u['role'] in ('CV', 'TP'), nap_lai=bool(YEU_CAU) and u['role'] == 'QT')
+
+
+def bay_gio():          # tách riêng để kiểm thử giả lập thời gian
+    return time.time()
+
+
+def canh_bao_nap():
+    """Những điều cán bộ cần biết về lượt nạp: lượt lỗi, lượt xong nhưng có thể sót, nguồn theo lịch mà quá 36 giờ chưa nạp được."""
+    mo_tai()
+    lich, tu_dong = os.environ.get('NAP_LICH', ''), [x for x in (os.environ.get('NAP_LICH_NGUON') or 'vbpl,ubcknn,hnx').split(',') if x]
+    out = []
+    for k, n in M.NHAN.items():
+        l = [x for x in MO.runs if x['nguon'] == k]
+        if l and l[0]['trang_thai'] != 'xong':
+            out.append(dict(muc='loi', nguon=n, luc=l[0]['bat_dau'], noi_dung=l[0]['loi'] or 'Lượt nạp không hoàn tất'))
+        elif l and l[0]['loi']:
+            out.append(dict(muc='canh_bao', nguon=n, luc=l[0]['bat_dau'], noi_dung=l[0]['loi']))
+        if lich and k in tu_dong:
+            tot = next((x['bat_dau'] for x in l if x['trang_thai'] == 'xong'), None)
+            try:
+                cu = not tot or bay_gio() - time.mktime(time.strptime(tot, '%Y-%m-%d %H:%M:%S')) > 36 * 3600
+            except ValueError:
+                cu = True
+            if cu:
+                out.append(dict(muc='cu', nguon=n, luc=tot or '', noi_dung=f'Quá 36 giờ chưa có lượt nạp thành công (lịch hằng ngày {lich})'))
+    return out
 
 
 @app.get('/api/mo/ban-ghi')

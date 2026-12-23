@@ -239,3 +239,23 @@ def test_ung_dung_khong_nhap_bo_nap():
     import sys
     o = subprocess.run([sys.executable, '-c', 'import app.main,sys;print([m for m in sys.modules if m in ("app.nap","app.sources.http","app.sources.tat_ca")])'], capture_output=True, text=True, cwd=os.path.dirname(os.path.dirname(__file__)))
     assert o.stdout.strip() == '[]', o.stderr[-300:]
+
+
+def test_bao_luot_nap_loi_sot_va_qua_han(c, monkeypatch):
+    d = tempfile.mkdtemp()
+    N.nap(d, ma=['VDU'], transport=mang()[0])
+    monkeypatch.setattr(main, 'MO', M.Mo(d, None))
+    k = c['chuyenvien']
+    monkeypatch.delenv('NAP_LICH', raising=False)
+    assert k.get('/api/mo/nguon').json()['canh_bao'] == [] and k.get('/api/overview').json()['nap'] == []
+    N.nap(d, ma=['VDU'], transport=mang({'https://vbpl.vn/van-ban/chi-tiet/tt-chung-khoan--1': 'x'})[0])
+    main.MO.mt = 0
+    cb = k.get('/api/mo/nguon').json()['canh_bao']
+    assert [x['muc'] for x in cb] == ['loi'] and 'vbpl' in cb[0]['nguon'].lower() and cb[0]['noi_dung']
+    assert k.get('/api/overview').json()['nap'] == cb
+    # Theo lịch mà lần thành công gần nhất đã quá 36 giờ
+    monkeypatch.setenv('NAP_LICH', '19:30')
+    real = main.bay_gio
+    monkeypatch.setattr(main, 'bay_gio', lambda: real() + 40 * 3600)
+    muc = {(x['muc'], x['nguon']) for x in k.get('/api/mo/nguon').json()['canh_bao']}
+    assert sum(m == 'cu' for m, _ in muc) == 3        # vbpl, ubcknn, hnx theo lịch; giá và tin HOSE không theo lịch

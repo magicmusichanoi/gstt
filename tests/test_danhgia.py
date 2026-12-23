@@ -59,3 +59,22 @@ def test_giai_thich_dua_yeu_to_ve_trung_vi():
     s = -f.score_samples(F.values)
     g = D.giai_thich(f, F, [0], s)[0]
     assert g[0]['yeu_to'] == 'cancel' and g[0]['giam'] > 5 * max(abs(x['giam']) for x in g[1:])
+
+
+def test_ghep_nhom_cong_don_bang_chung_yeu_khong_keo_nham():
+    ds = gen.generate(7103)
+    p, ev = D.params(), D.pair_scores(ds)
+    cai = {a for g in ds['groups'] for a in g['accounts']}
+    truoc, _ = D.clusters(ds, p['nhom.tau'], ev, 99)
+    sau, _ = D.clusters(ds, p['nhom.tau'], ev, 2)
+    m = lambda cl: {a for c in cl for a in c['accounts']}
+    assert len(m(sau)) > len(m(truoc)) and m(sau) <= cai
+
+
+def test_canh_bao_cong_diem_nhom_va_ghi_ly_do():
+    ds = gen.generate(2026)
+    al, cl, of = D.run(ds)
+    co = [a for a in al if a['kind'] in ('lenh_ao', 'xep_lop', 'day_gia_dong_cua', 'truoc_tin', 'ml') and any(x in of for x in a['accounts'])]
+    assert co and all(any(w.startswith('Tài khoản thuộc nhóm liên quan') for w in a['why']) for a in co)
+    khong = [a for a in al if a['kind'] in ('lenh_ao', 'xep_lop') and not any(x in of for x in a['accounts'])]
+    assert all(not any('nhóm liên quan' in w for w in a['why']) for a in khong)

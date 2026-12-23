@@ -13,8 +13,10 @@ import time
 import numpy as np
 from . import gen, detect as D, text as T
 
-HAT = {'thuong': [7101, 7102, 7103, 7104, 7105], 'kho': [7201, 7202, 7203, 7204, 7205]}
-PHIEN_BAN = 1      # tăng khi đổi bộ sinh hoặc bộ phát hiện để bỏ kết quả lưu cũ
+HAT = {'thuong': [7301, 7302, 7303, 7304, 7305], 'kho': [7401, 7402, 7403, 7404, 7405]}
+# Hạt giống đã lộ: đã dùng để xem lỗi và sửa bộ phát hiện, nên không còn là tập giữ kín.
+DA_DUNG = [dict(hat='7101–7105, 7201–7205', luc='23/12/2026', viec='Sửa lệnh ảo/xếp lớp, đẩy giá cuối phiên, trước công bố, ghép nhóm')]
+PHIEN_BAN = 2      # tăng khi đổi bộ sinh hoặc bộ phát hiện để bỏ kết quả lưu cũ
 
 
 def khoa(p):
@@ -66,7 +68,7 @@ def chay(p, thu_muc, bao=None):
             if bao:
                 bao(sum(len(v) for v in HAT.values()), sum(len(v['seeds']) for v in kq.values()) + len(lan))
         kq[bo] = tong_hop(lan)
-    kq.update(khoa=khoa(p), params=D.params(p), luc=time.time(), giay=round(time.time() - t0), bien_the=dict(thuong=gen.THUONG, kho=gen.KHO))
+    kq.update(da_dung=DA_DUNG, khoa=khoa(p), params=D.params(p), luc=time.time(), giay=round(time.time() - t0), bien_the=dict(thuong=gen.THUONG, kho=gen.KHO))
     if f:
         tmp = f + '.tmp'
         json.dump(kq, open(tmp, 'w'), ensure_ascii=False)

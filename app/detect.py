@@ -9,10 +9,12 @@ from .gen import CLOSE
 NAMES = {'lenh_ao': 'Đặt lệnh ảo (spoofing)', 'xep_lop': 'Xếp lớp lệnh (layering)', 'khop_cheo': 'Khớp chéo giữa tài khoản liên quan', 'day_gia_dong_cua': 'Đẩy giá cuối phiên',
          'bom_xa': 'Bơm – xả giá có tổ chức', 'truoc_tin': 'Giao dịch trước công bố thông tin', 'ml': 'Hành vi lệch chuẩn (học máy)', 'tin_don': 'Lan truyền tin đồn', 'cong_bo': 'Dấu hiệu sai sót công bố thông tin'}
 DEFAULTS = {
-    'lenh_ao.size_x': (8.0, 'Khối lượng lệnh ≥ N lần trung vị của mã'), 'lenh_ao.life_s': (150, 'Lệnh bị hủy trong vòng (giây)'), 'lenh_ao.min_n': (3, 'Số lần lặp tối thiểu trong phiên'),
+    'lenh_ao.size_x': (8.0, 'Khối lượng lệnh ≥ N lần trung vị của mã'), 'lenh_ao.life_s': (240, 'Lệnh bị hủy trong vòng (giây)'), 'lenh_ao.min_n': (3, 'Số lần lặp tối thiểu trong phiên'),
     'xep_lop.levels': (3, 'Số mức giá chồng nhau tối thiểu'), 'khop_cheo.min_n': (5, 'Số lần khớp giữa cùng một cặp trong phiên'), 'khop_cheo.gap_s': (10, 'Hai lệnh cách nhau tối đa (giây)'),
-    'day_gia_dong_cua.pct': (2.0, 'Mức tăng/giảm giá 10 phút cuối (%)'), 'day_gia_dong_cua.share': (0.5, 'Tỷ trọng khối lượng chủ động của một tài khoản'),
+    'day_gia_dong_cua.pct': (1.0, 'Mức tăng/giảm giá 10 phút cuối (%)'), 'day_gia_dong_cua.min_n': (3, 'Số lần khớp chủ động tối thiểu của tài khoản trong 10 phút cuối'), 'day_gia_dong_cua.share': (0.5, 'Tỷ trọng khối lượng chủ động của một tài khoản'),
     'bom_xa.ret': (18.0, 'Mức tăng giá trong 8 phiên (%)'), 'bom_xa.share': (0.3, 'Tỷ trọng mua ròng của một nhóm liên quan'),
+    'truoc_tin.chat': (3.0, 'Tài khoản không có quan hệ với người nội bộ: ngưỡng gấp bao nhiêu lần chặt hơn'), 'truoc_tin.chay_truoc': (5.0, 'Bỏ qua tin mà giá đã tăng từ (%) trong 5 phiên trước tin'),
+    'nhom.ghep': (2, 'Số thành viên tối thiểu có giao dịch đồng bộ để ghép thêm một tài khoản vào nhóm'), 'nhom.cong': (10.0, 'Điểm cộng khi tài khoản thuộc nhóm liên quan'),
     'truoc_tin.ret': (5.0, 'Biến động giá 2 phiên sau tin (%)'), 'truoc_tin.x': (4.0, 'Giá trị mua ≥ N lần mức thường ngày của tài khoản'), 'truoc_tin.min_value': (250.0, 'Giá trị mua tối thiểu (triệu đồng)'),
     'ml.top': (0.0015, 'Tỷ lệ tài khoản–phiên bị gắn cờ'), 'nhom.tau': (0.6, 'Ngưỡng nối hai tài khoản vào cùng nhóm'), 'tin_don.min_posts': (6, 'Số bài gần trùng tối thiểu'),
 }
@@ -58,7 +60,7 @@ def pair_scores(ds):
     return ev
 
 
-def clusters(ds, tau, scores=None):
+def clusters(ds, tau, scores=None, ghep=2):
     ev = scores if scores is not None else pair_scores(ds)
     par = {}
 
@@ -77,6 +79,23 @@ def clusters(ds, tau, scores=None):
     comp = defaultdict(list)
     for x in list(par):
         comp[find(x)].append(x)
+    # Ghép thêm: một tài khoản có nhiều bằng chứng yếu với nhiều thành viên của cùng một nhóm
+    # (mỗi cặp dưới ngưỡng) thì cộng dồn; cần ít nhất `ghep` thành viên làm chứng.
+    nb = defaultdict(dict)
+    for (a, b), e in ev.items():
+        sc = 1 - np.prod([1 - v for v in e.values()])
+        if sc >= .2:
+            nb[a][b] = nb[b][a] = sc
+    for r, m in [(r, m) for r, m in comp.items() if len(m) >= 2]:
+        ms = set(m)
+        for x in {y for a in m for y in nb[a]} - ms:
+            if find(x) != x or len(comp.get(x, [x])) > 1:
+                continue
+            w = [nb[x][a] for a in ms if a in nb[x]]
+            if len(w) >= ghep and 1 - np.prod([1 - v for v in w]) >= tau:
+                par[x] = r
+                comp[r].append(x)
+                links += [dict(a=x, b=a, score=round(float(nb[x][a]), 3), why=ev.get(tuple(sorted((x, a))), {})) for a in ms if a in nb[x]]
     out = [dict(cid=f'N{i:03d}', accounts=sorted(m)) for i, m in enumerate(sorted((c for c in comp.values() if len(c) >= 2), key=len, reverse=True))]
     of = {a: c['cid'] for c in out for a in c['accounts']}
     for c in out:
@@ -92,10 +111,11 @@ def _al(kind, tk, d0, d1, accs, score, why, oids=()):
 def spoof(ds, p):
     O, T = ds['orders'], ds['trades']
     med = O.groupby('ticker').qty.median()
-    big = O[(O.qty >= O.ticker.map(med) * p['lenh_ao.size_x'] * .5) & O.cancelled_at.notna() & (O.filled < .1 * O.qty)]
+    big = O[(O.qty >= O.ticker.map(med) * p['lenh_ao.size_x'] * .25) & O.cancelled_at.notna() & (O.filled < .1 * O.qty)]
     big = big[(big.cancelled_at - big.t) <= p['lenh_ao.life_s']]
     sells = {k: g for k, g in T.groupby(['day', 'ticker', 'seller'])}
     buys = {k: g for k, g in T.groupby(['day', 'ticker', 'buyer'])}
+    dat = {k: g.t.values for k, g in O.groupby(['day', 'ticker', 'acc', 'side'])}
     out = []
     for (d, tk, a), g in big.groupby(['day', 'ticker', 'acc']):
         g = g.sort_values('t')
@@ -106,18 +126,22 @@ def spoof(ds, p):
                 cur = []
             cur.append(r)
         ep.append(cur)
-        ok, lv = [], 0
+        ok, lv, n_khop = [], 0, 0
         for e in ep:
             if sum(r.qty for r in e) < med[tk] * p['lenh_ao.size_x']:
                 continue
             opp = (sells if e[0].side == 'B' else buys).get((d, tk, a))
-            if opp is not None and ((opp.t >= e[0].t - 5) & (opp.t <= max(r.cancelled_at for r in e) + 30)).any():
+            t0, t1 = e[0].t - 5, max(r.cancelled_at for r in e) + 30
+            khop = opp is not None and ((opp.t >= t0) & (opp.t <= t1)).any()
+            od = dat.get((d, tk, a, 'S' if e[0].side == 'B' else 'B'))
+            if khop or (od is not None and ((od >= t0) & (od <= t1 - 30)).any()):
                 ok.append(e)
+                n_khop += khop
                 lv = max(lv, len({r.price for r in e}))
         if len(ok) >= p['lenh_ao.min_n']:
             kind = 'xep_lop' if lv >= p['xep_lop.levels'] else 'lenh_ao'
             q = sum(r.qty for e in ok for r in e)
-            out.append(_al(kind, tk, d, d, [a], 55 + 7 * len(ok), [f'{len(ok)} lần đặt lệnh lớn rồi hủy trong ≤ {p["lenh_ao.life_s"]:.0f} giây', f'Tổng khối lượng hủy {q:,} cổ phiếu, khớp dưới 10%', 'Có lệnh chiều ngược lại được khớp trong lúc lệnh lớn còn treo'] + ([f'Tối đa {lv} mức giá chồng nhau'] if lv > 1 else []), [r.oid for e in ok for r in e]))
+            out.append(_al(kind, tk, d, d, [a], 55 + 7 * len(ok), [f'{len(ok)} lần đặt lệnh lớn rồi hủy trong ≤ {p["lenh_ao.life_s"]:.0f} giây', f'Tổng khối lượng hủy {q:,} cổ phiếu, khớp dưới 10%', f'Có lệnh chiều ngược lại được đặt trong lúc lệnh lớn còn treo ({n_khop}/{len(ok)} lần đã khớp)'] + ([f'Tối đa {lv} mức giá chồng nhau'] if lv > 1 else []), [r.oid for e in ok for r in e]))
     return out
 
 
@@ -150,7 +174,10 @@ def mark_close(ds, p):
         s = ag.groupby('buyer' if side == 'B' else 'seller').qty.sum() / max(1, w.qty.sum())
         if len(s) and s.max() >= p['day_gia_dong_cua.share']:
             a = s.idxmax()
-            out.append(_al('day_gia_dong_cua', tk, d, d, [a], 50 + 6 * abs(ch) + 20 * s.max(), [f'Giá thay đổi {ch:+.1f}% trong 10 phút cuối', f'Một tài khoản chiếm {s.max():.0%} khối lượng cuối phiên'], ag[ag['buyer' if side == 'B' else 'seller'] == a]['buy_oid' if side == 'B' else 'sell_oid']))
+            n = int((ag['buyer' if side == 'B' else 'seller'] == a).sum())
+            if n < p['day_gia_dong_cua.min_n']:
+                continue
+            out.append(_al('day_gia_dong_cua', tk, d, d, [a], 50 + 6 * abs(ch) + 20 * s.max(), [f'Giá thay đổi {ch:+.1f}% trong 10 phút cuối', f'Một tài khoản chiếm {s.max():.0%} khối lượng cuối phiên qua {n} lần khớp chủ động'], ag[ag['buyer' if side == 'B' else 'seller'] == a]['buy_oid' if side == 'B' else 'sell_oid']))
     return out
 
 
@@ -177,11 +204,12 @@ def pump(ds, p, of):
     return out
 
 
-def insider(ds, p):
-    T, days, out = ds['trades'], ds['days'], []
+def insider(ds, p, of=None):
+    T, days, out, of = ds['trades'], ds['days'], [], of or {}
     val = (T.assign(v=T.qty * T.price / 1000).groupby(['buyer', 'day']).v.sum())
     px = ds['daily'].pivot(index='day', columns='ticker', values='close')
     rel = ds['accounts'].set_index('acc').related
+    nhom_nb = {of[x] for x in rel.index if rel[x] and x in of}
     for c in ds['disclosures']:
         i, tk = c['day_ix'], c['ticker']
         if i + 2 >= len(days) or i < 5:
@@ -189,13 +217,17 @@ def insider(ds, p):
         r = (px[tk].iloc[i + 2] / px[tk].iloc[i] - 1) * 100
         if abs(r) < p['truoc_tin.ret'] or r < 0:
             continue
+        truoc = (px[tk].iloc[i] / px[tk].iloc[i - 5] - 1) * 100
+        if truoc >= p['truoc_tin.chay_truoc']:
+            continue        # giá đã chạy trước tin: biến động sau tin khó tách khỏi đà cũ
         w = T[(T.ticker == tk) & T.day.isin(days[i - 5:i + 1])]
         v = w.assign(v=w.qty * w.price / 1000).groupby('buyer').v.sum()
         for a, x in v[v >= p['truoc_tin.min_value']].items():
             h = val.get(a)
             hist = h[h.index < days[i - 5]].sum() / max(1, i - 5) * 6 if h is not None else 0
-            if x >= p['truoc_tin.x'] * max(hist, 20):
-                rl = rel.get(a, '')
+            rl = rel.get(a, '') or (f'Cùng nhóm liên quan {of[a]} với người có quan hệ với nội bộ' if of.get(a) in nhom_nb else '')
+            k = 1 if rl else p['truoc_tin.chat']
+            if x >= p['truoc_tin.x'] * k * max(hist, 20) and x >= p['truoc_tin.min_value'] * k:
                 out.append(_al('truoc_tin', tk, days[i - 5], days[i], [a], 45 + min(25, x / max(hist, 20)) + r + (20 if rl else 0), [f'Mua {x:,.0f} triệu đồng trong 5 phiên trước tin “{c["title"]}”', f'Gấp {x / max(hist, 20):.0f} lần mức thường ngày; giá {r:+.1f}% sau tin'] + ([rl] if rl else []), w[w.buyer == a].buy_oid))
     return out
 
@@ -255,8 +287,15 @@ def giai_thich(f, F, rows, s):
 
 def run(ds, over=None, scores=None):
     p = params(over)
-    cl, of = clusters(ds, p['nhom.tau'], scores)
-    al = spoof(ds, p) + wash(ds, p, of) + mark_close(ds, p) + pump(ds, p, of) + insider(ds, p) + ml(ds, p)
+    cl, of = clusters(ds, p['nhom.tau'], scores, int(p['nhom.ghep']))
+    al = spoof(ds, p) + wash(ds, p, of) + mark_close(ds, p) + pump(ds, p, of) + insider(ds, p, of) + ml(ds, p)
+    co = {c['cid']: len(c['accounts']) for c in cl}
+    for a in al:      # cộng điểm khi tài khoản thuộc nhóm liên quan (khớp chéo, bơm – xả đã tính nhóm sẵn)
+        if a['kind'] in ('lenh_ao', 'xep_lop', 'day_gia_dong_cua', 'truoc_tin', 'ml'):
+            g = sorted({of[x] for x in a['accounts'] if x in of})
+            if g:
+                a['score'] = round(float(min(99, a['score'] + p['nhom.cong'])), 1)
+                a['why'].append('Tài khoản thuộc nhóm liên quan ' + ', '.join(f'{c} ({co[c]} tài khoản)' for c in g))
     return al, cl, of
 
 
