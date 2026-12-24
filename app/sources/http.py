@@ -48,7 +48,7 @@ class Khach:
                     for x in r.iter_bytes():
                         b += x
                         if len(b) > MAXB:
-                            raise Dung('Phản hồi vượt 8 MB')
+                            raise LoiTrang('Phản hồi vượt 8 MB')      # bỏ qua trang này, không dừng cả lượt
             except httpx.HTTPError as e:
                 raise Dung(f'Không kết nối được {p.hostname}: {type(e).__name__}')
             finally:

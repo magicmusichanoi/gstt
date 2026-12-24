@@ -278,3 +278,15 @@ def test_tim_dung_ten_van_ban_len_truoc():
     assert ix.search('Luật số 67/2011/QH12', 12)[0]['id'] == 'L1'                          # nêu số hiệu: phần đầu văn bản
     assert ix.search('Luật số 62/2026/QH16', 12)[0]['id'] == 'S1'
     assert ix.search('doanh nghiệp kiểm toán', 12)[0]['id'].startswith('HD')                   # câu tìm thường không đổi
+
+
+def test_van_ban_qua_lon_bo_qua_khong_dung_luot():
+    # 1 văn bản phản hồi > 8 MB: bỏ qua văn bản đó, các văn bản khác vẫn nạp
+    big = httpx.Response(200, text='x' * (http.MAXB + 10), headers={'content-type': 'text/html'})
+    sm1 = '<loc>https://vbpl.vn/van-ban/chi-tiet/to-chuc-tin-dung--big</loc><loc>https://vbpl.vn/van-ban/chi-tiet/tt-chung-khoan--1</loc>'
+    t, _ = mang({'https://vbpl.vn/sitemap/1.xml': sm1, 'https://vbpl.vn/van-ban/chi-tiet/to-chuc-tin-dung--big': big})
+    k = http.Khach(['vbpl.vn'], tran=50, transport=t)
+    with pytest.raises(http.LoiTrang):
+        k.get('https://vbpl.vn/van-ban/chi-tiet/to-chuc-tin-dung--big')
+    out = list(vbpl.lay(k, 10))
+    assert len(out) == 1 and any('vượt 8 MB' in m for _, m in k.bo_qua)
