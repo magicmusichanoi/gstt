@@ -120,7 +120,7 @@ Ví dụ dưới đây dùng tệp [`mau/bctc-mau.pdf`](mau/bctc-mau.pdf) – b�
 
 Bộ nạp chạy trong container riêng, là thành phần duy nhất được ra Internet; giãn nhịp từ 1,2 giây mỗi lời gọi, tối đa 60 lời gọi mỗi nguồn mỗi lượt, tôn trọng robots.txt. Mỗi bản ghi lưu URL, thời điểm lấy và mã băm SHA-256. Lịch tự động hằng ngày cho vbpl, UBCKNN, HNX (mặc định tắt, bật bằng `NAP_LICH`).
 
-**Văn bản pháp luật** (vbpl.vn) – tình trạng hiệu lực do nguồn ghi; phải đối chiếu bản chính thức trước khi viện dẫn.
+**Văn bản pháp luật** (vbpl.vn) – chọn theo từ khoá trong địa chỉ văn bản (chứng khoán, trái phiếu, cổ phiếu, quỹ đầu tư, niêm yết, chào bán, công ty đại chúng, phòng chống rửa tiền, Luật Doanh nghiệp, đầu tư gián tiếp, kiểm toán, kế toán, báo cáo tài chính, cổ phần hoá, tài sản mã hoá); tình trạng hiệu lực do nguồn ghi; phải đối chiếu bản chính thức trước khi viện dẫn.
 
 ![Văn bản pháp luật](hinh/mo-van-ban.png)
 
