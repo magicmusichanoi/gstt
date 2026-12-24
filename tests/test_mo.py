@@ -262,3 +262,19 @@ def test_bao_luot_nap_loi_sot_va_qua_han(c, monkeypatch):
     monkeypatch.setattr(main, 'bay_gio', lambda: real() + 40 * 3600)
     muc = {(x['muc'], x['nguon']) for x in k.get('/api/mo/nguon').json()['canh_bao']}
     assert sum(m == 'cu' for m, _ in muc) == 3        # vbpl, ubcknn, hnx theo lịch; giá và tin HOSE không theo lịch
+
+
+def test_tim_dung_ten_van_ban_len_truoc():
+    from app.text import Index
+    vb = lambda i, td, t: dict(id=i, kind='van_ban', title=td, text=t)
+    ds = [vb(f'HD{n}', f'Nghị định số {n}/2012/NĐ-CP Hướng dẫn Luật kiểm toán độc lập – Điều {n}', 'Luật kiểm toán độc lập quy định; Luật kiểm toán độc lập có hiệu lực; doanh nghiệp kiểm toán theo Luật kiểm toán độc lập.') for n in range(1, 6)]
+    ds += [vb('L1', 'Luật Kiểm toán độc lập số 67/2011/QH12 – Điều 1. Phạm vi điều chỉnh', 'Luật này quy định nguyên tắc, điều kiện, phạm vi, hình thức hoạt động kiểm toán độc lập.'),
+           vb('L2', 'Luật Kiểm toán độc lập số 67/2011/QH12 – Điều 2. Đối tượng áp dụng', 'Luật này áp dụng đối với kiểm toán viên hành nghề.'),
+           vb('L3', 'Luật Kiểm toán độc lập số 67/2011/QH12 – Điều 3. Giải thích từ ngữ', 'Trong Luật này các từ ngữ dưới đây được hiểu như sau.'),
+           vb('S1', 'Luật sửa đổi, bổ sung một số điều của Luật Kế toán và Luật Kiểm toán độc lập số 62/2026/QH16 – Điều 2', 'Sửa đổi Luật kiểm toán độc lập.')]
+    ix = Index()
+    ix.build(ds)
+    assert [d['id'] for d in ix.search('Luật Kiểm toán độc lập', 12)][:2] == ['L1', 'L2']      # 2 đoạn mỗi văn bản, đoạn đầu trước
+    assert ix.search('Luật số 67/2011/QH12', 12)[0]['id'] == 'L1'                          # nêu số hiệu: phần đầu văn bản
+    assert ix.search('Luật số 62/2026/QH16', 12)[0]['id'] == 'S1'
+    assert ix.search('doanh nghiệp kiểm toán', 12)[0]['id'].startswith('HD')                   # câu tìm thường không đổi

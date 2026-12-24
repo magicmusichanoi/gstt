@@ -245,6 +245,23 @@ class Embed:
         return np.vstack(out)
 
 
+def ten_van_ban(tieu_de):
+    """(tên văn bản không dấu, số hiệu) từ tiêu đề đoạn 'Luật Kiểm toán độc lập số 67/2011/QH12 – Điều 1...'."""
+    t = fold(tieu_de.split(' – ')[0])
+    t = re.sub(r'^van ban hop nhat so \S+ ', '', t)
+    so = re.search(r'\d+/\d{4}/[a-z0-9-]+', t)
+    return re.sub(r' ?\bso \d\S*', '', t).strip(), so[0] if so else ''
+
+
+def khop_ten(q, t):
+    """Câu tìm nêu số hiệu của văn bản, hoặc mở đầu bằng tên văn bản (tối thiểu 3 từ, vd 'luat kiem toan doc lap')."""
+    ten, so = t
+    fq = fold(q)
+    if so and so in fq:
+        return 'so'
+    return 'ten' if len(ten.split()) >= 3 and (fq + ' ').startswith(ten + ' ') else ''
+
+
 class Index:
     """BM25 trên chữ có dấu + không dấu, kết hợp vector bằng Reciprocal Rank Fusion."""
 
@@ -273,8 +290,9 @@ class Index:
         C = M.tocoo()
         L = np.array(ln) / np.mean(ln)
         M = sparse.csc_matrix((idf[C.col] * C.data * 2.2 / (C.data + 1.2 * (.25 + .75 * L[C.row])), (C.row, C.col)), shape=M.shape)
+        ten = [ten_van_ban(d['title']) for d in docs]
         with self.lock:
-            self.docs, self.voc, self.M, self.vec = docs, voc, M, None
+            self.docs, self.voc, self.M, self.vec, self.ten = docs, voc, M, None, ten
         if self.dir:
             self.luong = threading.Thread(target=self._embed, args=(docs,), daemon=True)
             self.luong.start()
@@ -300,7 +318,7 @@ class Index:
 
     def search(self, q, k=10, kind=None, ticker=None, on=None):
         with self.lock:
-            docs, voc, M, vec = self.docs, self.voc, self.M, self.vec
+            docs, voc, M, vec, ten = self.docs, self.voc, self.M, self.vec, self.ten
         ok = np.array([(not kind or d['kind'] == kind) and (not ticker or d.get('ticker') == ticker) and (not on or ((d.get('eff_from') or '0') <= on and on < (d.get('eff_to') or '9999'))) for d in docs])
         ix = [voc[w] for w in set(self.tok(q)) if w in voc]
         s = np.asarray(M[:, ix].sum(1)).ravel() if ix else np.zeros(len(docs))
@@ -315,6 +333,15 @@ class Index:
             for n, i in enumerate(np.argsort(-c)[:60]):
                 if c[i] > .78:
                     r[i] += 1 / (60 + n)
+        # Câu tìm gọi đúng tên hay số hiệu văn bản: đưa chính văn bản đó lên trước văn bản chỉ nhắc tới nó
+        # (2 đoạn mỗi văn bản: nêu số hiệu thì lấy phần đầu văn bản, nêu tên thì lấy đoạn khớp từ khoá nhiều nhất).
+        chon = defaultdict(list)
+        for i, t in enumerate(ten):
+            if ok[i] and (c := khop_ten(q, t)):
+                chon[t, c].append(i)
+        for (_, c), l in chon.items():
+            for n, i in enumerate(sorted(l, key=lambda i: (i,) if c == 'so' else (-s[i], i))[:2]):
+                r[i] += 1 - n / 10      # vượt mọi điểm RRF (≤ 2/60); đoạn thứ nhất của mỗi văn bản trước đoạn thứ hai
         return [dict(docs[i], rank=round(x, 5)) for i, x in sorted(r.items(), key=lambda z: -z[1])[:k]]
 
 
