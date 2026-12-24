@@ -20,7 +20,7 @@ Bản mẫu giám sát thị trường chứng khoán dựng trên phần mềm 
 
 - Nạp một lần: `docker compose run --rm nap python -m app.nap --mot-lan --gioi-han 10 [--nguon vbpl,hnx]`. Quản trị cũng có nút "Yêu cầu nạp lại" (mỗi giờ một lần).
 - Lịch hằng ngày mặc định **tắt**. Bật bằng `NAP_LICH=19:30`; khi đó chỉ chạy `vbpl,ubcknn,hnx`.
-- Số văn bản lấy mỗi lượt đặt riêng cho từng nguồn bằng `NAP_GIOI_HAN_<NGUỒN>` (vd `NAP_GIOI_HAN_VBPL=500`); trần lời gọi tự nâng theo. vbpl chỉ lấy văn bản thị trường chứng khoán, nhận theo địa chỉ: chứng khoán, trái phiếu, cổ phiếu, quỹ đầu tư, niêm yết, chào bán, công ty đại chúng, phòng chống rửa tiền, Luật Doanh nghiệp, đầu tư gián tiếp nước ngoài; cùng kiểm toán, kế toán, báo cáo tài chính, cổ phần hoá, tài sản mã hoá (khoảng 350 văn bản, đếm 24/12/2026).
+- Số văn bản lấy mỗi lượt đặt riêng cho từng nguồn bằng `NAP_GIOI_HAN_<NGUỒN>` (vd `NAP_GIOI_HAN_VBPL=500`); trần lời gọi tự nâng theo. vbpl chỉ lấy văn bản thị trường chứng khoán, nhận theo địa chỉ: chứng khoán, trái phiếu, cổ phiếu, quỹ đầu tư, niêm yết, chào bán, công ty đại chúng, phòng chống rửa tiền, Luật Doanh nghiệp, đầu tư gián tiếp nước ngoài; cùng kiểm toán, kế toán, báo cáo tài chính, cổ phần hoá, tài sản mã hoá, thuế thu nhập, quản lý thuế, ngoại hối, tổ chức tín dụng (đếm 24/12/2026).
 - Giãn nhịp từ 1,2 giây mỗi lời gọi, mặc định tối đa 60 lời gọi mỗi nguồn mỗi lượt, có khóa chống chạy chồng, chỉ gọi máy chủ trong danh sách.
 - Mỗi bản ghi lưu URL, thời điểm lấy, SHA-256. Mỗi lượt nạp được ghi vào nhật ký HMAC.
 - Tên cá nhân được che ở mọi vai trò; chuyên viên, trưởng phòng xem bản gốc phải nêu lý do và được ghi nhật ký. Bộ che dựa trên quy tắc nên có thể sót hoặc che thừa.
